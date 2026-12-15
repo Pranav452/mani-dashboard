@@ -76,6 +76,8 @@ interface Anim {
   id: string
   label: string
   delayed: boolean
+  delivered: boolean // faded static marker at the destination
+  apCodes: string[] // airports of its legs (shown for a delivered flight only while it is selected)
   phase: LiveFlight["phase"]
   legs: LegGeo[]
   active: LegGeo | null // leg the flight is on now
@@ -113,7 +115,8 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
     let landKey = ""
 
     let anims = new Map<string, Anim>()
-    let airports: { iata: string; ll: LL; origin: boolean; idx: number }[] = []
+    // `shown` = used by an in-transit flight or anchoring a delivered marker; other airports only appear for the selection
+    let airports: { iata: string; ll: LL; origin: boolean; shown: boolean; idx: number }[] = []
     let bounds: { minLon: number; maxLon: number; minLat: number; maxLat: number } | null = null
     let kx = Math.cos(35 * RAD) // horizontal scale (equirectangular with standard parallel)
     let sel: string | null = initial.current.selectedId
@@ -129,7 +132,7 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
     let reduced = mq.matches
     let pal: MapPalette = initial.current.dark ? MAP_DARK : MAP_LIGHT
     let isDark = initial.current.dark
-    const accentOf = (a: Anim) => (a.delayed ? ACCENT.red : isDark ? ACCENT.blueDark : ACCENT.blue)
+    const accentOf = (a: Anim) => (a.delivered ? ACCENT.emerald : a.delayed ? ACCENT.red : isDark ? ACCENT.blueDark : ACCENT.blue)
     // next/font exposes the Geist families as CSS variables; the canvas needs the resolved names
     const geistMono = getComputedStyle(document.body).getPropertyValue("--font-geist-mono").trim()
     const MONO = `${geistMono ? `${geistMono}, ` : ""}ui-monospace, SFMono-Regular, Menlo, monospace`
@@ -145,9 +148,10 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
       const f = free(), fw = f.r - f.l, fh = f.b - f.t
       const ax = (f.l + f.r) / 2, ay = (f.t + f.b) / 2
       if (!bounds) return { cx: 45, cy: 32, s: Math.max(2, W / 200), ax, ay }
-      const lonSpan = Math.max(8, bounds.maxLon - bounds.minLon), latSpan = Math.max(6, bounds.maxLat - bounds.minLat)
+      // minimum span keeps regional context when everything sits at one airport (e.g. only delivered markers)
+      const lonSpan = Math.max(36, bounds.maxLon - bounds.minLon), latSpan = Math.max(20, bounds.maxLat - bounds.minLat)
       const pad = Math.min(90, Math.min(fw, fh) * 0.14)
-      const s = Math.min(60, Math.max(1.2, Math.min((fw - pad * 2) / (lonSpan * kx), (fh - pad * 2) / latSpan)))
+      const s = Math.min(34, Math.max(1.2, Math.min((fw - pad * 2) / (lonSpan * kx), (fh - pad * 2) / latSpan)))
       return { cx: (bounds.minLon + bounds.maxLon) / 2, cy: (bounds.minLat + bounds.maxLat) / 2, s, ax, ay }
     }
     const targetCam = (): Cam => {
@@ -156,7 +160,7 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
       const f = free(), ax = (f.l + f.r) / 2, ay = (f.t + f.b) / 2
       if (mode === "follow" && sel) {
         const a = anims.get(sel)
-        if (a) return { cx: a.cur[0], cy: a.cur[1], s: Math.min(90, Math.max(fc.s * 1.9, 9)), ax, ay }
+        if (a) return { cx: a.cur[0], cy: a.cur[1], s: Math.min(44, Math.max(fc.s * 1.9, 9)), ax, ay }
         return fc
       }
       return { ...cam, ax, ay }
@@ -174,20 +178,27 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
       const next = new Map<string, Anim>()
       const aps = d?.airports ?? {}
       const ll = (iata: string): LL | null => { const a = aps[iata]; return a ? [a.lon, a.lat] : null }
-      const usedAp = new Map<string, boolean>()
+      const usedAp = new Map<string, { origin: boolean; shown: boolean }>()
+      const useAp = (iata: string, origin: boolean, shown: boolean) => {
+        const o = usedAp.get(iata)
+        usedAp.set(iata, { origin: (o?.origin ?? false) || origin, shown: (o?.shown ?? false) || shown })
+      }
       const slots = new Map<string, number>()
       let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity
       const grow = ([lo, la]: LL) => { minLon = Math.min(minLon, lo); maxLon = Math.max(maxLon, lo); minLat = Math.min(minLat, la); maxLat = Math.max(maxLat, la) }
 
       for (const f of d?.flights ?? []) {
         const legs: LegGeo[] = []
+        const delivered = f.phase === "delivered"
+        const apCodes: string[] = []
         f.legs.forEach((l) => {
           const a = ll(l.from), b = ll(l.to)
-          if (a) usedAp.set(l.from, usedAp.get(l.from) ?? false)
-          if (b) usedAp.set(l.to, usedAp.get(l.to) ?? false)
+          if (a) { useAp(l.from, false, !delivered); apCodes.push(l.from) }
+          if (b) { useAp(l.to, false, !delivered); apCodes.push(l.to) }
           if (a && b) legs.push({ pts: arc(a, b), state: l.state, mode: l.mode })
         })
-        if (f.route[0] && ll(f.route[0])) usedAp.set(f.route[0], true)
+        if (delivered && ll(f.to)) useAp(f.to, false, true)
+        if (!delivered && f.route[0] && ll(f.route[0])) useAp(f.route[0], true, true)
         const A = ll(f.from), B = ll(f.to)
         const cur = A && B ? arc(A, B) : null
         const activeLeg = legs[f.legIndex] ?? (cur ? { pts: cur, state: "active" as const, mode: "air" as const } : null)
@@ -198,7 +209,7 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
         let ground: LL | null = null
         if (live) toLL = [f.position!.lon, f.position!.lat]
         else if ((airborne || truckMoving) && activeLeg) toLL = arcAt(activeLeg.pts, f.progress)
-        else { ground = (f.phase === "landed" ? B : A) ?? A ?? B ?? [0, 0]; toLL = ground }
+        else { ground = (f.phase === "landed" || delivered ? B : A) ?? A ?? B ?? [0, 0]; toLL = ground }
         if (truckMoving) ground = null
         const gKey = ground ? `${ground[0]},${ground[1]}` : ""
         const slot = ground ? (slots.get(gKey) ?? 0) : 0
@@ -211,18 +222,18 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
         // unwrap the target longitude next to the previous one so the lerp does not swing round the globe
         if (prev) { while (toLL[0] - prev.cur[0] > 180) toLL = [toLL[0] - 360, toLL[1]]; while (toLL[0] - prev.cur[0] < -180) toLL = [toLL[0] + 360, toLL[1]] }
         const a: Anim = {
-          id: f.id, label, delayed: f.delayed, phase: f.phase, legs, active: activeLeg, live, estimated: f.position?.source === "estimated" || (!live && airborne),
+          id: f.id, label, delayed: f.delayed, delivered, apCodes, phase: f.phase, legs, active: activeLeg, live, estimated: f.position?.source === "estimated" || (!live && airborne),
           fromLL: prev && !reduced ? prev.cur : toLL, toLL, fromP: prev && !reduced ? prev.curP : f.progress, toP: f.progress, t0: now, recvAt: now,
           trackDeg: f.position?.track ?? null, gsKt: f.position?.gsKt ?? null, progRate,
           ground, groundSlot: slot, cur: prev ? prev.cur : toLL, curP: prev ? prev.curP : f.progress, ang: prev ? prev.ang : 0,
         }
         next.set(f.id, a)
-        legs.forEach((l) => { grow(l.pts[0]); grow(l.pts[l.pts.length - 1]); grow(l.pts[l.pts.length >> 1]) })
+        if (!delivered) legs.forEach((l) => { grow(l.pts[0]); grow(l.pts[l.pts.length - 1]); grow(l.pts[l.pts.length >> 1]) })
         grow(toLL)
       }
       anims = next
-      airports = [...usedAp.entries()].map(([iata, origin], idx) => ({ iata, ll: ll(iata)!, origin, idx })).filter((x) => x.ll)
-      airports.forEach((x) => grow(x.ll))
+      airports = [...usedAp.entries()].map(([iata, u], idx) => ({ iata, ll: ll(iata)!, origin: u.origin, shown: u.shown, idx })).filter((x) => x.ll)
+      airports.forEach((x) => { if (x.shown) grow(x.ll) })
       bounds = Number.isFinite(minLon) ? { minLon, maxLon, minLat, maxLat } : null
       if (bounds) kx = Math.cos(Math.max(-60, Math.min(60, Math.round((bounds.minLat + bounds.maxLat) / 2 / 5) * 5)) * RAD)
       if (sel && !anims.has(sel)) sel = null
@@ -297,6 +308,14 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
       ctx.fillStyle = pal.chipText; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, bx + w / 2, y + 0.5)
     }
 
+    /** Screen position of a flight marker; ground markers fan out round their airport (spiral, so many fit). */
+    const markerXY = (c: Cam, a: Anim): [number, number] => {
+      const x = sx(c, a.cur[0]), y = sy(c, a.cur[1])
+      if (!a.ground) return [x, y]
+      const k = a.groundSlot, ring = Math.floor(k / 6), an = k * (TAU / 6) + ring * 0.5 - 0.8
+      const r = 11 + ring * 8
+      return [x + Math.cos(an) * r, y + Math.sin(an) * r]
+    }
     const draw = (now: number): boolean => {
       const dt = last ? Math.min(100, now - last) : 16
       last = now
@@ -344,7 +363,7 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
         // red spherical field around the selected flight: bigger red dots over the visible subset only
         if (selA && selK > 0) {
           const acc = accentOf(selA)
-          const fx = sx(c, selA.cur[0]), fy = sy(c, selA.cur[1]), R = Math.max(Math.min(160, W * 0.26), Math.min(280, c.s * 7, W * 0.3)), d = dotSize(c)
+          const [fx, fy] = markerXY(c, selA), R = Math.max(Math.min(160, W * 0.26), Math.min(280, c.s * 7, W * 0.3)), d = dotSize(c)
           for (let i = 0; i < land.length; i += 2) {
             const x = sx(c, land[i]); if (x < fx - R || x > fx + R) continue
             const y = sy(c, land[i + 1]); if (y < fy - R || y > fy + R) continue
@@ -376,6 +395,7 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
       const order = [...anims.values()].sort((a, b) => (a.id === sel ? 1 : 0) - (b.id === sel ? 1 : 0))
       for (const a of order) {
         const isSel = a.id === sel, acc = accentOf(a)
+        if (a.delivered && !isSel) continue // delivered = static marker only, no route clutter
         ctx.globalAlpha = selA && !isSel ? 1 - 0.55 * selK : 1
         for (const l of a.legs) {
           const truck = l.mode === "truck"
@@ -402,7 +422,9 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
 
       // airports
       const f = free()
+      const selAps = selA?.delivered ? new Set(selA.apCodes) : null
       for (const ap of airports) {
+        if (!ap.shown && !selAps?.has(ap.iata)) continue
         const x = sx(c, ap.ll[0]), y = sy(c, ap.ll[1])
         if (x < -40 || x > W + 40 || y < -40 || y > H + 40) continue
         if (ap.origin && !reduced) {
@@ -421,12 +443,23 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
       for (const a of order) {
         const isSel = a.id === sel, acc = accentOf(a)
         const dim = selA && !isSel ? 1 - 0.5 * selK : 1
-        let x = sx(c, a.cur[0]), y = sy(c, a.cur[1])
+        const [x, y] = markerXY(c, a)
         if (a.ground) { // small dot at the airport, fanned out so several do not overlap
-          if (a.groundSlot > 0) { const an = a.groundSlot * 2.1 - 0.6; x += Math.cos(an) * 12; y += Math.sin(an) * 12 } else { x += 9; y -= 9 }
           if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue
           hits.push({ id: a.id, x, y })
           ctx.globalAlpha = dim
+          if (a.delivered) { // static faded check marker — never animated
+            const r = isSel ? 7 : 4.5
+            if (isSel) { ctx.fillStyle = rgba(acc, 0.18); ctx.beginPath(); ctx.arc(x, y, 18, 0, TAU); ctx.fill() }
+            ctx.globalAlpha = dim * (isSel ? 1 : 0.5)
+            ctx.fillStyle = acc; ctx.strokeStyle = pal.planeOutline; ctx.lineWidth = 2
+            ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); ctx.fill()
+            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = isSel ? 2 : 1.4; ctx.lineCap = "round"; ctx.lineJoin = "round"
+            ctx.beginPath(); ctx.moveTo(x - r * 0.45, y + r * 0.02); ctx.lineTo(x - r * 0.1, y + r * 0.38); ctx.lineTo(x + r * 0.5, y - r * 0.35); ctx.stroke()
+            if (isSel) { ctx.globalAlpha = 1; ctx.font = `600 13px ${MONO}`; ctx.fillStyle = pal.labelSel; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillText(a.label, x + 12, y - 10) }
+            ctx.globalAlpha = 1
+            continue
+          }
           if (isSel) {
             if (!reduced) { const pu = (now / 830) % 1; ctx.fillStyle = rgba(acc, 0.35 * (1 - pu)); ctx.beginPath(); ctx.arc(x, y, 8 + pu * 26, 0, TAU); ctx.fill() }
             ctx.fillStyle = acc; ctx.strokeStyle = pal.planeOutline; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, TAU); ctx.fill(); ctx.stroke()
@@ -459,8 +492,8 @@ export default function LiveMap({ data, selectedId, onSelect, insets, dark, clas
         ctx.globalAlpha = 1
       }
       // selection rings (one-shot after selecting)
-      if (selA && !reduced) {
-        const x = sx(c, selA.cur[0]), y = sy(c, selA.cur[1])
+      if (selA && !reduced && !selA.delivered) {
+        const [x, y] = markerXY(c, selA)
         for (let i = 0; i < 3; i++) {
           const p = (now - selT) / 600 - i * 0.17
           if (p <= 0 || p >= 1) continue

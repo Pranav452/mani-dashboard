@@ -6,12 +6,12 @@
 // ---------------------------------------------------------------------------
 import { getAirport } from "./airports"
 import { readAirCache, writeAirTrack, markAirFailure, type AirCacheEntry } from "./cache"
-import { airlineByIata, airlineInfo, erpTrack, loadAirShipments, type ErpAirShipment } from "./erp"
+import { airlineByIata, airlineInfo, erpTrack, listAirShipments, loadAirShipments, type AirListFilter, type ErpAirShipment } from "./erp"
 import { bearingDeg, distanceKm, distanceToRouteKm, interpolate, progressAlong } from "./geo"
 import { positionFor, POSITION_ATTRIBUTION, type BBox } from "./positions"
 import { providerForAwb } from "./providers"
 import {
-  ProviderBlockedError, type AirEvent, type AirLeg, type AirTrack, type Airport, type AwbFile, type LegSummary,
+  ProviderBlockedError, type AirEvent, type AirLeg, type AirListPayload, type AirListRow, type AirListStatus, type AirTrack, type Airport, type AwbFile, type LegSummary,
   type LiveFlight, type LiveMapPayload, type Milestone, type Position, type ProviderHealth, type TickerEvent,
 } from "./types"
 
@@ -140,9 +140,52 @@ function stripShared<T extends { pieces: number | null }>(x: T, shared: boolean)
   return shared ? { ...x, pieces: null, ...("kg" in x ? { kg: null } : {}) } : x
 }
 
+const RECENT_DLV = 14 * 24 * H
+
+/** Delivery time: first actual DLV event, else the ERP delivery date (noon UTC), else the last leg's arrival. */
+function deliveredAtOf(track: AirTrack | null, erpDelivery: string | null): string | null {
+  const dlv = track?.events.filter((e) => !e.planned && e.code === "DLV" && e.time).map((e) => e.time as string).sort()[0]
+  if (dlv) return dlv
+  if (erpDelivery) return `${erpDelivery}T12:00:00.000Z`
+  const last = track?.legs[track.legs.length - 1]
+  return last?.ata ?? null
+}
+
+/** Delivered within the last 14 days → faded marker at the final destination; older → null (not on the map). */
+async function deliveredFlight(r: Resolved, now: number): Promise<LiveFlight | null> {
+  const { ship, track } = r
+  const deliveredAt = deliveredAtOf(track, ship.delivery)
+  if (!deliveredAt || now - ms(deliveredAt) > RECENT_DLV) return null
+  const last = track.legs[track.legs.length - 1] ?? null
+  const dest = track.destination ?? last?.to ?? ship.destination
+  const from = last?.from ?? ship.origin ?? dest
+  if (!dest || !from || !getAirport(dest)) return null
+  const A = getAirport(from), B = getAirport(dest)
+  const info = await airlineInfo(ship.awb.slice(0, 3))
+  const own = ship.hawbs
+  const sum = (k: "pieces" | "chargeableKg" | "grossKg") => (own.some((h) => h[k] != null) ? own.reduce((s, h) => s + (h[k] ?? 0), 0) : null)
+  const lastEvent = [...track.events].reverse().find((e) => !e.planned && e.time) ?? null
+  const idx = Math.max(0, track.legs.length - 1)
+  return {
+    id: `${ship.awb}:${idx}`, awb: ship.awb, hawbs: own.map((h) => h.hawb),
+    airline: { iata: info.iata, icao: info.icao, name: info.name ?? ship.airlineName },
+    flight: displayFlight(last?.flight ?? ship.flight), callsign: null, from, to: dest,
+    route: track.legs.length ? routeOf(track) : [from, dest].filter((c, i, a) => a.indexOf(c) === i),
+    legs: track.legs.map((l) => ({ from: l.from, to: l.to, flight: displayFlight(l.flight), mode: l.mode, state: "done" as const })),
+    legIndex: idx, phase: "delivered",
+    std: last?.std ?? null, atd: last?.atd ?? null, sta: last?.sta ?? null, ata: last?.ata ?? null, position: null,
+    progress: 1, totalKm: A && B ? Math.round(distanceKm(A, B)) : 0, remainingKm: 0,
+    eta: { airline: null, computed: null, best: last?.ata ?? null }, finalEta: last?.ata ?? null, erpEta: ship.erpEta,
+    delayed: false, delayMin: null,
+    cargo: { pieces: sum("pieces"), chargeableKg: sum("chargeableKg"), grossKg: sum("grossKg"), consignee: ship.consignee },
+    lastEvent: lastEvent ? stripShared(lastEvent, ship.shared) : null,
+    provider: r.provider, status: "DELIVERED", deliveredAt,
+  }
+}
+
 export async function buildLiveFlight(r: Resolved, now = Date.now()): Promise<LiveFlight | null> {
   const { ship, track } = r
-  if (track.status === "DELIVERED" || ship.delivery) return null
+  if (track.status === "DELIVERED" || ship.delivery) return deliveredFlight(r, now)
   const idx = currentLegIndex(track, now)
   if (idx < 0) return null
   const leg = track.legs[idx]
@@ -194,7 +237,7 @@ export async function buildLiveFlight(r: Resolved, now = Date.now()): Promise<Li
   let delayMin: number | null = null
   if (!isErp) {
     if (computed && !Number.isNaN(sta)) delayMin = Math.round((ms(computed) - sta) / MIN)
-    else if (leg.ata && !Number.isNaN(sta)) delayMin = Math.round((ms(leg.ata) - sta) / MIN)
+    else if (leg.ata && !leg.ataEstimated && !Number.isNaN(sta)) delayMin = Math.round((ms(leg.ata) - sta) / MIN)
     else if (leg.atd && !Number.isNaN(std)) delayMin = Math.round((atd - std) / MIN)
   }
   const last = track.legs[track.legs.length - 1]
@@ -219,7 +262,7 @@ export async function buildLiveFlight(r: Resolved, now = Date.now()): Promise<Li
     eta: { airline: airlineEta, computed, best }, finalEta, erpEta: ship.erpEta, delayed, delayMin,
     cargo: { pieces: sum("pieces"), chargeableKg: sum("chargeableKg"), grossKg: sum("grossKg"), consignee: ship.consignee },
     lastEvent: lastEvent ? stripShared(lastEvent, ship.shared) : null,
-    provider: r.provider, status: track.status,
+    provider: r.provider, status: track.status, deliveredAt: null,
   }
 }
 
@@ -252,9 +295,12 @@ function providerHealth(rs: Resolved[]): ProviderHealth[] {
 
 const CARGO_IQ = new Set(["BKD", "RCS", "MAN", "DEP", "ARR", "RCF", "NFD", "AWD", "DLV", "TFD", "RCT"])
 
-export async function liveMapPayload(cmpid: string | number): Promise<{ payload: LiveMapPayload; stale: string[] }> {
-  const ships = await loadAirShipments(cmpid, { limit: 80 })
-  const { resolved, stale } = await resolveAll(ships)
+export async function liveMapPayload(cmpid: string | number, client?: string | null): Promise<{ payload: LiveMapPayload; stale: string[] }> {
+  const ships = await loadAirShipments(cmpid, { limit: 150, client })
+  const { resolved, stale: staleAll } = await resolveAll(ships)
+  // Delivered snapshots are final: never refresh them (ERP-delivered without a snapshot included).
+  const doneAwbs = new Set(resolved.filter((r) => r.track.status === "DELIVERED" || r.ship.delivery).map((r) => r.ship.awb))
+  const stale = staleAll.filter((a) => !doneAwbs.has(a))
   const now = Date.now()
   // Positions: limited parallelism (cache makes repeats free).
   const flights: LiveFlight[] = []
@@ -273,9 +319,83 @@ export async function liveMapPayload(cmpid: string | number): Promise<{ payload:
   return {
     payload: {
       generatedAt: new Date(now).toISOString(),
-      stats: { active: flights.length, airborne: flights.filter((f) => f.phase === "airborne").length, landingSoon: flights.filter(soon).length, delayed: flights.filter((f) => f.delayed).length },
+      stats: {
+        active: flights.filter((f) => f.phase !== "delivered").length,
+        airborne: flights.filter((f) => f.phase === "airborne").length,
+        landingSoon: flights.filter(soon).length,
+        delayed: flights.filter((f) => f.delayed && f.phase !== "delivered").length,
+        delivered: flights.filter((f) => f.phase === "delivered").length,
+      },
       flights, airports: airportsFor(codes), ticker, providers: providerHealth(resolved), attribution: POSITION_ATTRIBUTION,
     },
+    stale,
+  }
+}
+
+// ------------------------------ air list -----------------------------------
+const DAY = 24 * H
+
+/**
+ * Paginated air list (every MAWB of the last 12 months) with airline-sourced status per row.
+ * Only the visible page is looked up in the cache; its stale, undelivered rows are returned in `stale`
+ * for the caller to refresh after the response (batched per provider, existing TTLs, delivered never).
+ */
+export async function airListPayload(
+  cmpid: string | number,
+  f: { page: number; q: string; filter: AirListFilter; client?: string | null },
+): Promise<{ payload: AirListPayload; stale: string[] }> {
+  const res = await listAirShipments(cmpid, f)
+  const cache = await readAirCache(res.rows.map((r) => r.awb))
+  const now = Date.now()
+  const stale: string[] = []
+  const rows: AirListRow[] = res.rows.map((r) => {
+    const e = cache.get(r.awb)
+    const p = providerForAwb(r.awb)
+    const track = e?.track && e.track.ok && e.track.legs.length ? e.track : null
+    const delivered = r.done || track?.status === "DELIVERED"
+    const refreshing = !!p && !delivered && isStale(e, now) && (blockedUntil.get(p.name) ?? 0) <= now
+    if (refreshing) stale.push(r.awb)
+
+    let listStatus: AirListStatus
+    let flight = r.flight ? displayFlight(r.flight) : null
+    let delayMin: number | null = null
+    let liveEta: string | null = null
+    let etaFirm = false // false when the final arrival is only an NFD/DLV-derived upper bound
+    if (track) {
+      const idx = currentLegIndex(track, now)
+      const leg = idx >= 0 ? track.legs[idx] : null
+      if (leg?.flight) flight = displayFlight(leg.flight)
+      const last = track.legs[track.legs.length - 1]
+      liveEta = last.ata ?? last.sta
+      etaFirm = !last.ataEstimated
+      if (leg) {
+        const sta = ms(leg.sta), std = ms(leg.std)
+        if (leg.ata && !leg.ataEstimated && !Number.isNaN(sta)) delayMin = Math.round((ms(leg.ata) - sta) / MIN)
+        else if (leg.atd && !Number.isNaN(std)) delayMin = Math.round((ms(leg.atd) - std) / MIN)
+      }
+      const flying = !!leg && leg.mode === "air" && !!leg.atd && !leg.ata && (Number.isNaN(ms(leg.sta)) || now < ms(leg.sta) + 3 * H)
+      listStatus = delivered ? "DELIVERED" : flying ? "AIRBORNE" : track.status === "ARRIVED" ? "ARRIVED"
+        : track.status === "IN_TRANSIT" || track.status === "DEPARTED" ? "IN_TRANSIT"
+        : track.status === "BOOKED" || track.status === "RECEIVED" ? "BOOKED"
+        : r.shptStatus === "ARRIVED" ? "ARRIVED" : r.shptStatus === "DEPARTED" ? "IN_TRANSIT" : "BOOKED"
+    } else {
+      listStatus = delivered ? "DELIVERED" : r.shptStatus === "ARRIVED" ? "ARRIVED" : r.shptStatus === "DEPARTED" ? "IN_TRANSIT" : "BOOKED"
+    }
+    const deliveredAt = delivered ? deliveredAtOf(track, r.delivery) : null
+    const delayed = (etaFirm && !!liveEta && !!r.eta && liveEta.slice(0, 10) > r.eta) || (!delivered && (delayMin ?? 0) > 60)
+    const docMs = /^\d{8}$/.test(r.docdt) ? Date.parse(`${r.docdt.slice(0, 4)}-${r.docdt.slice(4, 6)}-${r.docdt.slice(6, 8)}`) : NaN
+    const recentJob = !Number.isNaN(docMs) && now - docMs < 90 * DAY
+    const onMap = recentJob && (!delivered || (!!deliveredAt && now - ms(deliveredAt) <= RECENT_DLV))
+    return {
+      awb: r.awb, hawbs: r.hawbs, consignee: r.consignee, airline: r.airline, origin: track?.origin ?? r.origin,
+      destination: track?.destination ?? r.destination, flight, etd: r.etd, eta: r.eta, liveEta, delayMin, delayed,
+      listStatus, status: track?.status ?? (delivered ? "DELIVERED" : "UNKNOWN"), statusText: track?.statusText ?? r.cacheText,
+      delivered, deliveredAt, source: track?.provider ?? "ERP", checkedAt: e ? new Date(e.checkedAt).toISOString() : null,
+      refreshing, onMap,
+    }
+  })
+  return {
+    payload: { rows, total: res.total, page: res.page, pageSize: res.pageSize, counts: res.counts, clients: res.clients },
     stale,
   }
 }
@@ -310,7 +430,7 @@ function milestonesOf(track: AirTrack): Milestone[] {
     const dep = done("DEP", l.from, l.flight), arr = done("ARR", l.to, l.flight)
     const atd = l.atd ?? dep?.time ?? null, ata = l.ata ?? arr?.time ?? null
     out.push({ code: "DEP", place: l.from, time: atd ?? l.std, flight: l.flight, done: !!atd || !!ata, lateMin: lateOf(atd, l.std), legIndex: i })
-    out.push({ code: "ARR", place: l.to, time: ata ?? l.sta, flight: l.flight, done: !!ata, lateMin: lateOf(ata, l.sta), legIndex: i })
+    out.push({ code: "ARR", place: l.to, time: ata ?? l.sta, flight: l.flight, done: !!ata, lateMin: l.ataEstimated && !arr ? null : lateOf(ata, l.sta), legIndex: i })
   })
   for (const code of ["RCF", "NFD", "DLV"]) {
     const d = done(code, dest), p = plan(code, dest)
@@ -340,7 +460,7 @@ export async function awbFile(cmpid: string | number, number: string, opts: { aw
   const tot = (k: "pieces" | "grossKg" | "chargeableKg" | "volumeCbm" | "volumetricKg") => Math.round(h.reduce((s, x) => s + (x[k] ?? 0), 0) * 100) / 100
   const legs = t.legs.map((l) => {
     const sta = ms(l.sta), std = ms(l.std)
-    const delayMin = l.ata && !Number.isNaN(sta) ? Math.round((ms(l.ata) - sta) / MIN) : l.atd && !Number.isNaN(std) ? Math.round((ms(l.atd) - std) / MIN) : null
+    const delayMin = l.ata && !l.ataEstimated && !Number.isNaN(sta) ? Math.round((ms(l.ata) - sta) / MIN) : l.atd && !Number.isNaN(std) ? Math.round((ms(l.atd) - std) / MIN) : null
     return { ...stripShared(l, ship.shared), delayMin: t.provider === "ERP" ? null : delayMin }
   })
   const last = t.legs[t.legs.length - 1]

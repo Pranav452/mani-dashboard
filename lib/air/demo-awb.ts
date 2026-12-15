@@ -3,7 +3,7 @@
 // Server-side helper (pulls airports.json) — do not import from client components.
 
 import type {
-  AirEvent, AirLeg, AirListPayload, AirListRow, AirStatus, Airport, AwbFile, HawbLine, LegSummary, LiveFlight, Milestone,
+  AirEvent, AirLeg, AirListPayload, AirListRow, AirListStatus, AirStatus, Airport, AwbFile, HawbLine, LegSummary, LiveFlight, Milestone,
 } from "./types"
 import { airportDistanceKm, getAirport } from "./airports"
 
@@ -317,7 +317,7 @@ export function demoAwbFile(awb: string = DEMO_FILM_AWB, now: Date = new Date())
       eta: { airline: L.sta, computed: L.sta, best: L.sta }, finalEta, erpEta: ymd(b.schedArr2),
       delayed, delayMin: L.delayMin,
       cargo: { pieces: totals.pieces, chargeableKg: totals.chargeableKg, grossKg: totals.grossKg, consignee: hw[0]?.consignee ?? null },
-      lastEvent: lastDone, provider: sc.airline.name, status,
+      lastEvent: lastDone, provider: sc.airline.name, status, deliveredAt: null,
     }
   }
 
@@ -348,30 +348,54 @@ function allAwbs(): string[] {
   return (listAwbs = out)
 }
 
-/** Paginated synthetic air list (page is 1-based, 20 rows). `all=false` keeps undelivered MAWBs only. */
-export function demoAirList(page: number, q?: string, all?: boolean, now: Date = new Date()): AirListPayload {
+export type DemoAirListFilter = "all" | "transit" | "delivered"
+
+function demoRow(a: string, now: Date): AirListRow {
+  const f = demoAwbFile(a, now)
+  const delivered = f.status === "DELIVERED"
+  const dlv = f.milestones.find(m => m.code === "DLV" && m.done)?.time ?? null
+  const arr = f.legs[f.legs.length - 1]
+  const cur = f.legs.find(l => l.atd && !l.ata) ?? f.legs.find(l => !l.atd) ?? arr
+  const listStatus: AirListStatus = delivered ? "DELIVERED"
+    : f.live?.phase === "airborne" ? "AIRBORNE"
+    : f.status === "ARRIVED" ? "ARRIVED"
+    : f.status === "BOOKED" || f.status === "RECEIVED" ? "BOOKED"
+    : "IN_TRANSIT"
+  const liveEta = f.finalEta
+  const erpEtaEnd = f.erp.eta ? Date.parse(`${f.erp.eta}T23:59:59Z`) : NaN
+  const late = cur?.delayMin ?? null
+  const delayed = !delivered && ((liveEta != null && Number.isFinite(erpEtaEnd) && Date.parse(liveEta) > erpEtaEnd) || (late ?? 0) > 60 || f.delayed)
+  return {
+    awb: f.awb, hawbs: f.hawbs.map(h => h.hawb), consignee: f.hawbs[0]?.consignee ?? null, airline: f.airline.name,
+    origin: f.route[0] ?? null, destination: f.route[f.route.length - 1] ?? null,
+    flight: cur?.flight ? cur.flight.replace(/^([A-Z0-9]{2}[A-Z]?)(\d.*)$/, "$1 $2") : f.erp.flight,
+    etd: f.erp.etd, eta: f.erp.eta, liveEta, delayMin: late, delayed,
+    listStatus, status: f.status, statusText: f.statusText, delivered, deliveredAt: dlv,
+    source: f.provider, checkedAt: f.fetchedAt, refreshing: false,
+    onMap: !delivered ? listStatus !== "BOOKED" : dlv != null && now.getTime() - Date.parse(dlv) < 14 * DAY,
+  }
+}
+
+/** Paginated synthetic air list (page is 1-based, 20 rows), same shape as GET /api/air/list. */
+export function demoAirList(page: number, q?: string, filter: DemoAirListFilter = "all", now: Date = new Date()): AirListPayload {
   const pageSize = 20
-  let rows: AirListRow[] = allAwbs().map(a => {
-    const f = demoAwbFile(a, now)
-    return {
-      awb: f.awb, hawbs: f.hawbs.map(h => h.hawb), airline: f.airline.name,
-      origin: f.route[0] ?? null, destination: f.route[f.route.length - 1] ?? null,
-      flight: f.erp.flight, etd: f.erp.etd, eta: f.erp.eta,
-      status: f.status, statusText: f.statusText, delivered: f.status === "DELIVERED",
-    }
-  })
-  if (!all) rows = rows.filter(r => !r.delivered)
+  let rows = allAwbs().map(a => demoRow(a, now))
   const needle = (q ?? "").trim().toUpperCase().replace(/[\s-]/g, "")
   if (needle) {
     rows = rows.filter(r =>
       (/^\d+$/.test(needle) && r.awb.includes(needle)) ||
       r.hawbs.some(h => h.toUpperCase().replace(/[\s-]/g, "").includes(needle)) ||
-      (r.flight ?? "").replace(/\s/g, "").toUpperCase().includes(needle),
+      (r.flight ?? "").replace(/\s/g, "").toUpperCase().includes(needle) ||
+      (r.consignee ?? "").toUpperCase().replace(/[\s-]/g, "").includes(needle),
     )
   }
-  rows.sort((a, b) => (b.etd ?? "").localeCompare(a.etd ?? "") || a.awb.localeCompare(b.awb))
+  const counts = { all: rows.length, inTransit: rows.filter(r => !r.delivered).length, delivered: rows.filter(r => r.delivered).length }
+  if (filter === "transit") rows = rows.filter(r => !r.delivered)
+  else if (filter === "delivered") rows = rows.filter(r => r.delivered)
+  // in transit first, then most recent
+  rows.sort((a, b) => Number(a.delivered) - Number(b.delivered) || (b.etd ?? "").localeCompare(a.etd ?? "") || a.awb.localeCompare(b.awb))
   const total = rows.length
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const p = Math.min(Math.max(1, Math.floor(page) || 1), pages)
-  return { rows: rows.slice((p - 1) * pageSize, p * pageSize), total, page: p, pageSize }
+  return { rows: rows.slice((p - 1) * pageSize, p * pageSize), total, page: p, pageSize, counts, clients: [{ code: "DEMO", name: "Demo Client" }] }
 }

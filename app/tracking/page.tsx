@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PremiumPageShell } from "@/components/PremiumPageShell";
+import { TrackingTabs } from "@/components/air/TrackingTabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -526,10 +527,14 @@ export default function TrackTracePage() {
                   <td className="px-4 py-3">
                     <div className="font-mono font-medium text-slate-900 dark:text-slate-100">{r.number}</div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">{r.mode}{r.mawb && r.mawb !== r.number ? ` · MAWB ${r.mawb}` : ""}
-                      {r.mode === "AIR" && /^\d{11}$/.test(r.mawb ?? "") && (
-                        <Link href={`/tracking/air/${r.mawb}`} onClick={(e) => e.stopPropagation()} className="ml-1.5 font-medium text-blue-600 dark:text-blue-400 hover:underline">Air file →</Link>
-                      )}
                     </div>
+                    {r.mode === "AIR" && /^\d{11}$/.test((r.mawb ?? "").replace(/\D/g, "")) && (
+                      <Link href={`/tracking/air/${(r.mawb ?? "").replace(/\D/g, "")}`} prefetch={false} onClick={(e) => e.stopPropagation()}
+                        title="Open the live AWB file: flights, ETA and Cargo-iQ milestones"
+                        className="mt-1.5 inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 dark:hover:bg-emerald-500">
+                        <Plane className="w-3.5 h-3.5" />Track live
+                      </Link>
+                    )}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{r.pol || "—"} → {r.pod || "—"}</td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{[r.vessel, r.voyage].filter(Boolean).join(" / ") || "—"}</td>
@@ -647,6 +652,8 @@ export default function TrackTracePage() {
 
   const trackingInterface = (
     <div className="space-y-6">
+      <TrackingTabs />
+
       <div className="text-center space-y-3 py-4">
         <h1 className="text-5xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">Track &amp; Trace</h1>
         <p className="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
@@ -662,14 +669,6 @@ export default function TrackTracePage() {
             {l}
           </button>
         ))}
-        <div className="ml-auto flex items-center gap-4 pb-3 text-sm font-medium">
-          <Link href="/tracking/air" prefetch className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400">
-            <Plane className="w-4 h-4" />Live air map
-          </Link>
-          <Link href="/tracking/air/list" prefetch className="hidden sm:inline text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400">
-            Air shipments
-          </Link>
-        </div>
       </div>
 
       {tab === "list" ? listView : bulkView}

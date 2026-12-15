@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import { ArrowLeft, List } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { LiveMapPayload, ProviderHealth } from "@/lib/air/types"
+import type { LiveFilter } from "./live-theme"
 
 export interface LiveTopBarProps {
   stats: LiveMapPayload["stats"] | undefined
@@ -17,6 +18,9 @@ export interface LiveTopBarProps {
   onToggleList: () => void
   /** last poll failed but older data is still shown */
   stale?: boolean
+  /** shared map/list filter; clicking a status chip toggles it */
+  filter: LiveFilter
+  onFilter: (f: LiveFilter) => void
 }
 
 function Clock() {
@@ -34,13 +38,24 @@ function Clock() {
   )
 }
 
-function Chip({ k, v, dot }: { k: string; v: number | undefined; dot: string }) {
+function Chip({ k, v, dot, pressed, onClick }: { k: string; v: number | undefined; dot: string; pressed: boolean; onClick: () => void }) {
   return (
-    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-zinc-700 dark:text-slate-300">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      title={pressed ? `Showing ${k.toLowerCase()} only — click to show all` : `Show ${k.toLowerCase()} only`}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+        pressed
+          ? "border-slate-900 bg-slate-900 text-white shadow-inner dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900"
+          : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-zinc-700 dark:text-slate-300 dark:hover:bg-zinc-800",
+      )}
+    >
       <span className={cn("h-2 w-2 shrink-0 rounded-full", dot)} aria-hidden />
       <span className="whitespace-nowrap">{k}</span>
-      <span className="font-semibold text-slate-900 tabular-nums dark:text-slate-50">{v ?? "–"}</span>
-    </div>
+      <span className={cn("font-semibold tabular-nums", pressed ? "" : "text-slate-900 dark:text-slate-50")}>{v ?? "–"}</span>
+    </button>
   )
 }
 
@@ -89,7 +104,10 @@ function Health({ providers }: { providers: ProviderHealth[] }) {
   )
 }
 
-export default function LiveTopBar({ stats, providers, workspace, compact, listOpen, onToggleList, stale }: LiveTopBarProps) {
+export default function LiveTopBar({ stats, providers, workspace, compact, listOpen, onToggleList, stale, filter, onFilter }: LiveTopBarProps) {
+  const chip = (key: LiveFilter, k: string, v: number | undefined, dot: string) => (
+    <Chip k={k} v={v} dot={dot} pressed={filter === key} onClick={() => onFilter(filter === key ? "all" : key)} />
+  )
   return (
     <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5 md:gap-3 md:px-4 dark:border-zinc-800">
       <Link
@@ -124,11 +142,12 @@ export default function LiveTopBar({ stats, providers, workspace, compact, listO
         <span className="hidden sm:inline">Flights</span>
       </button>
 
-      <div className="air-noscroll flex min-w-0 flex-1 items-center gap-2 overflow-x-auto md:justify-center" role="group" aria-label="Live statistics">
-        <Chip k="Airborne" v={stats?.airborne} dot="bg-blue-500" />
-        <Chip k="Landing < 4 h" v={stats?.landingSoon} dot="bg-amber-500" />
-        <Chip k="Delayed" v={stats?.delayed} dot="bg-red-500" />
-        <Chip k="Active" v={stats?.active} dot="bg-slate-400" />
+      <div className="air-noscroll flex min-w-0 flex-1 items-center gap-2 overflow-x-auto md:justify-center" role="group" aria-label="Live statistics — click to filter the map">
+        {chip("active", "Active", stats?.active, "bg-slate-500")}
+        {chip("airborne", "Airborne", stats?.airborne, "bg-blue-500")}
+        {chip("landing", "Landing < 4 h", stats?.landingSoon, "bg-amber-500")}
+        {chip("delayed", "Delayed", stats?.delayed, "bg-red-500")}
+        {chip("delivered", "Delivered 14 d", stats?.delivered, "bg-emerald-500/60")}
         {stale && <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">Reconnecting…</span>}
       </div>
 

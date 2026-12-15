@@ -9,7 +9,7 @@ import { executeQuery, executeSP } from "@/lib/db"
 import { getScope } from "@/lib/tracking"
 import { normalizeIata } from "./airports"
 import { isTruckFlight, normalizeFlight } from "./flight-number"
-import type { AirLeg, AirListPayload, AirListRow, AirStatus, AirTrack, HawbLine } from "./types"
+import type { AirClientOption, AirLeg, AirStatus, AirTrack, HawbLine } from "./types"
 
 const t = (v: unknown) => (v == null ? "" : String(v).trim())
 const n = (v: unknown): number | null => { const x = parseFloat(t(v)); return Number.isFinite(x) ? x : null }
@@ -87,20 +87,31 @@ function legsFromErp(e: Record<string, unknown> | undefined, c: Record<string, u
   return legs
 }
 
-// Active window for the live map: not delivered, or delivered within the last 3 days; job within 60 days.
+/**
+ * CONCODEs the user may see, optionally narrowed to one client. Admin (ROLETYPE 'SA') logins get every
+ * client group via getScope; a `client` outside the user's scope yields [] (→ nothing, never widening).
+ */
+export async function airScope(cmpid: string | number, client?: string | null): Promise<string[]> {
+  const codes = await getScope(cmpid)
+  const c = t(client).toUpperCase()
+  if (!c) return codes
+  return codes.includes(c) ? [c] : []
+}
+
+// Live-map window: not delivered, or delivered within the last 14 days (faded markers); job within 90 days.
 const DLV_DATE = `CASE WHEN A.DELIVERY LIKE '[0-3][0-9]/[01][0-9]/[12][0-9][0-9][0-9]' AND ISDATE(SUBSTRING(A.DELIVERY,7,4)+SUBSTRING(A.DELIVERY,4,2)+LEFT(A.DELIVERY,2)) = 1 THEN CONVERT(DATETIME, A.DELIVERY, 103) END`
-const ACTIVE_SQL = `A.DOCDT >= CONVERT(VARCHAR(8), DATEADD(DD, -60, GETDATE()), 112)
-  AND (ISNULL(A.DELIVERY,'') = '' OR ${DLV_DATE} >= DATEADD(DD, -3, GETDATE()))`
+const ACTIVE_SQL = `A.DOCDT >= CONVERT(VARCHAR(8), DATEADD(DD, -90, GETDATE()), 112)
+  AND (ISNULL(A.DELIVERY,'') = '' OR ${DLV_DATE} >= DATEADD(DD, -14, GETDATE()))`
 const YEAR_SQL = `A.DOCDT >= CONVERT(VARCHAR(8), DATEADD(MM, -12, GETDATE()), 112)`
 
 /**
  * Load the client's air shipments (grouped per MAWB) with legs, own HAWB lines and console facts —
  * one DB round trip. `awb` = a specific MAWB or HAWB (12-month window); otherwise the active set.
  */
-export async function loadAirShipments(cmpid: string | number, opts: { awb?: string; limit?: number } = {}): Promise<ErpAirShipment[]> {
-  const codes = await getScope(cmpid)
+export async function loadAirShipments(cmpid: string | number, opts: { awb?: string; limit?: number; client?: string | null } = {}): Promise<ErpAirShipment[]> {
+  const codes = await airScope(cmpid, opts.awb ? null : opts.client)
   if (codes.length === 0) return []
-  const limit = Math.min(Math.max(opts.limit ?? 80, 1), 200)
+  const limit = Math.min(Math.max(opts.limit ?? 80, 1), 300)
   const where = opts.awb ? `${YEAR_SQL} AND (A.MAWBNO = @p1 OR A.CONTMAWB = @p1)` : ACTIVE_SQL
   const sets = await executeSP(
     `SET NOCOUNT ON;
@@ -198,50 +209,113 @@ export function erpTrack(s: ErpAirShipment): AirTrack {
 
 // ------------------------- paginated MAWB list -----------------------------
 export const AIR_PAGE_SIZE = 20
+export type AirListFilter = "all" | "transit" | "delivered"
 
-export async function listAirShipments(cmpid: string | number, f: { page: number; q: string; all: boolean }): Promise<AirListPayload> {
-  const codes = await getScope(cmpid)
+export interface AirListRaw {
+  awb: string; hawbs: string[]; consignee: string | null; airline: string | null; origin: string | null; destination: string | null
+  flight: string | null; etd: string | null; eta: string | null; delivery: string | null; shptStatus: string; cacheStatus: string
+  cacheText: string | null; done: boolean; docdt: string // yyyymmdd
+}
+export interface AirListResult {
+  rows: AirListRaw[]; total: number; page: number; pageSize: number
+  counts: { all: number; inTransit: number; delivered: number }; clients: AirClientOption[]
+}
+
+const clientCache = new Map<string, { at: number; list: AirClientOption[] }>()
+
+/**
+ * Every air MAWB of the client for the last 12 months, grouped per MAWB, search + status filter in SQL,
+ * 20/page. Order: not delivered first, then most recent job. Delivered = ERP delivery date / status or
+ * the cached airline status. One DB round trip (counts, page, client list).
+ */
+export async function listAirShipments(
+  cmpid: string | number,
+  f: { page: number; q: string; filter: AirListFilter; client?: string | null },
+): Promise<AirListResult> {
   const page = Math.max(1, Math.floor(f.page || 1))
-  if (codes.length === 0) return { rows: [], total: 0, page, pageSize: AIR_PAGE_SIZE }
+  const [scope, codes] = await Promise.all([getScope(cmpid), airScope(cmpid, f.client)])
+  const empty: AirListResult = { rows: [], total: 0, page, pageSize: AIR_PAGE_SIZE, counts: { all: 0, inTransit: 0, delivered: 0 }, clients: [] }
+  if (codes.length === 0) return empty
   const q = t(f.q).toUpperCase().replace(/[\s-]/g, "").slice(0, 30)
-  const rows = await executeQuery(
-    `WITH base AS (
+  const statusWhere = f.filter === "transit" ? "WHERE DONE = 0" : f.filter === "delivered" ? "WHERE DONE = 1" : ""
+  const ck = String(cmpid)
+  const cached = clientCache.get(ck)
+  const needClients = !cached || Date.now() - cached.at > 10 * 60_000
+  const sets = await executeSP(
+    `SET NOCOUNT ON;
+     DECLARE @F TABLE (MAWBNO VARCHAR(20), DOCDT VARCHAR(10), POL VARCHAR(10), POD VARCHAR(10), ETD VARCHAR(12), ETA VARCHAR(12),
+                       DELIVERY VARCHAR(12), SHPTSTATUS VARCHAR(30), AIRLINENAME VARCHAR(100), CONNAME VARCHAR(200), HAWBS VARCHAR(MAX),
+                       FLIGHT VARCHAR(30), L_STATUS VARCHAR(20), L_TEXT VARCHAR(400), DONE INT);
+     WITH base AS (
        SELECT MAWBNO = LTRIM(RTRIM(A.MAWBNO)), HAWB = LTRIM(RTRIM(A.CONTMAWB)), A.POL, A.POD, A.ETD, A.ETA, A.DELIVERY,
-              SHPTSTATUS = UPPER(LTRIM(RTRIM(A.SHPTSTATUS))), A.AIRLINENAME, A.DOCDT
+              SHPTSTATUS = UPPER(LTRIM(RTRIM(A.SHPTSTATUS))), A.AIRLINENAME, CONNAME = LTRIM(RTRIM(A.CONNAME)), A.DOCDT
          FROM TBL_CLIENT_KPI_DASHBOARD_PBI A
         WHERE A.MODE = 'AIR' AND LEN(LTRIM(RTRIM(A.MAWBNO))) = 11 AND ${YEAR_SQL}
           AND A.CONCODE IN (SELECT VALUE FROM DBO.FN_SPLIT(@p0, ',') WHERE VALUE <> '')
      ), m AS (
-       SELECT MAWBNO, DOCDT = MAX(DOCDT), POL = MAX(POL), POD = MAX(POD), ETD = MAX(ETD), ETA = MAX(ETA), DELIVERY = MAX(DELIVERY),
-              SHPTSTATUS = MAX(SHPTSTATUS), AIRLINENAME = MAX(AIRLINENAME),
+       SELECT MAWBNO, DOCDT = MAX(DOCDT), POL = MAX(POL), POD = MAX(POD), ETD = MAX(ETD), ETA = MAX(ETA), DELIVERY = MAX(ISNULL(DELIVERY, '')),
+              SHPTSTATUS = MAX(SHPTSTATUS), AIRLINENAME = MAX(AIRLINENAME), CONNAME = MAX(CONNAME),
               HAWBS = STUFF((SELECT DISTINCT ',' + b2.HAWB FROM base b2 WHERE b2.MAWBNO = base.MAWBNO FOR XML PATH('')), 1, 1, '')
          FROM base GROUP BY MAWBNO
-     ), f AS (
-       SELECT m.*, FLIGHT = C.flightno, L.STATUS AS L_STATUS, L.SUMMARY AS L_TEXT
-         FROM m
-         OUTER APPLY (SELECT TOP 1 flightno = COALESCE(NULLIF(LTRIM(RTRIM(actualflightno)),''), flightno) FROM console_master
-                       WHERE mode = 'a' AND mawbno = m.MAWBNO ORDER BY consoleno DESC) C
-         LEFT JOIN dbo.MD_TRACKING_LIVE_CACHE L ON L.NUMBER = 'AWB' + m.MAWBNO
-        WHERE (@p1 = 1 OR (ISNULL(m.DELIVERY, '') = '' AND m.SHPTSTATUS <> 'DELIVERED' AND ISNULL(L.STATUS, '') <> 'DELIVERED'))
-          AND (@p2 = '' OR m.MAWBNO LIKE '%' + @p2 + '%' OR m.HAWBS LIKE '%' + @p2 + '%' OR REPLACE(REPLACE(C.flightno, '-', ''), ' ', '') LIKE '%' + @p2 + '%')
-     ), p AS (SELECT TOTAL = COUNT(*) OVER (), PN = ROW_NUMBER() OVER (ORDER BY DOCDT DESC, MAWBNO), * FROM f)
-     SELECT * FROM p WHERE PN > @p3 AND PN <= @p3 + ${AIR_PAGE_SIZE} ORDER BY PN`,
-    [codes.join(","), f.all ? 1 : 0, q, (page - 1) * AIR_PAGE_SIZE]
+     )
+     INSERT INTO @F
+     SELECT m.MAWBNO, m.DOCDT, m.POL, m.POD, m.ETD, m.ETA, m.DELIVERY, m.SHPTSTATUS, m.AIRLINENAME, m.CONNAME, m.HAWBS,
+            C.flightno, L.STATUS, LEFT(L.SUMMARY, 400),
+            DONE = CASE WHEN m.DELIVERY <> '' OR m.SHPTSTATUS = 'DELIVERED' OR ISNULL(L.STATUS, '') = 'DELIVERED' THEN 1 ELSE 0 END
+       FROM m
+       OUTER APPLY (SELECT TOP 1 flightno = COALESCE(NULLIF(LTRIM(RTRIM(actualflightno)),''), flightno) FROM console_master
+                     WHERE mode = 'a' AND mawbno = m.MAWBNO ORDER BY consoleno DESC) C
+       LEFT JOIN dbo.MD_TRACKING_LIVE_CACHE L ON L.NUMBER = 'AWB' + m.MAWBNO
+      WHERE (@p1 = '' OR m.MAWBNO LIKE '%' + @p1 + '%' OR m.HAWBS LIKE '%' + @p1 + '%'
+             OR REPLACE(REPLACE(C.flightno, '-', ''), ' ', '') LIKE '%' + @p1 + '%');
+     SELECT ALLN = COUNT(*), TRN = ISNULL(SUM(1 - DONE), 0), DLN = ISNULL(SUM(DONE), 0) FROM @F;
+     SELECT * FROM (SELECT TOTAL = COUNT(*) OVER (), PN = ROW_NUMBER() OVER (ORDER BY DONE, DOCDT DESC, MAWBNO), * FROM @F ${statusWhere}) p
+      WHERE PN > @p2 AND PN <= @p2 + ${AIR_PAGE_SIZE} ORDER BY PN;
+     ${needClients ? `SELECT CODE = LTRIM(RTRIM(A.CONCODE)), NAME = MAX(LTRIM(RTRIM(A.CONNAME))) FROM TBL_CLIENT_KPI_DASHBOARD_PBI A
+      WHERE A.MODE = 'AIR' AND ${YEAR_SQL} AND A.CONCODE IN (SELECT VALUE FROM DBO.FN_SPLIT(@p3, ',') WHERE VALUE <> '')
+      GROUP BY LTRIM(RTRIM(A.CONCODE)) ORDER BY 2;` : ""}`,
+    [codes.join(","), q, (page - 1) * AIR_PAGE_SIZE, scope.join(",")]
   )
-  if (!rows) throw new Error("ERP air list query failed")
-  const list: AirListRow[] = rows.map((r: Record<string, unknown>) => {
-    const delivered = !!erpIso(r.DELIVERY) || t(r.SHPTSTATUS) === "DELIVERED" || t(r.L_STATUS) === "DELIVERED"
-    const live = t(r.L_STATUS) as AirStatus
-    const status: AirStatus = delivered ? "DELIVERED"
-      : (["BOOKED", "RECEIVED", "DEPARTED", "IN_TRANSIT", "ARRIVED"] as AirStatus[]).includes(live) ? live
-      : t(r.SHPTSTATUS) === "DEPARTED" ? "IN_TRANSIT" : t(r.SHPTSTATUS) === "ARRIVED" ? "ARRIVED" : "BOOKED"
-    return {
-      awb: t(r.MAWBNO), hawbs: t(r.HAWBS).split(",").filter(Boolean), airline: t(r.AIRLINENAME) || null,
+  if (!sets) throw new Error("ERP air list query failed")
+  const [countRows = [], rows = [], clientRows] = sets as unknown as Record<string, unknown>[][]
+  let clients = cached?.list ?? []
+  if (needClients && clientRows) {
+    clients = clientRows.map((r) => ({ code: t(r.CODE), name: t(r.NAME) || t(r.CODE) })).filter((c) => c.code)
+    clientCache.set(ck, { at: Date.now(), list: clients })
+  }
+  const c0 = countRows[0] ?? {}
+  return {
+    rows: rows.map((r) => ({
+      awb: t(r.MAWBNO), hawbs: t(r.HAWBS).split(",").filter(Boolean), consignee: t(r.CONNAME) || null, airline: t(r.AIRLINENAME) || null,
       origin: normalizeIata(t(r.POL)), destination: normalizeIata(t(r.POD)), flight: normalizeFlight(t(r.FLIGHT)),
-      etd: erpIso(r.ETD), eta: erpIso(r.ETA), status, statusText: t(r.L_TEXT) || null, delivered,
-    }
-  })
-  return { rows: list, total: Number(rows[0]?.TOTAL) || 0, page, pageSize: AIR_PAGE_SIZE }
+      etd: erpIso(r.ETD), eta: erpIso(r.ETA), delivery: erpIso(r.DELIVERY), shptStatus: t(r.SHPTSTATUS),
+      cacheStatus: t(r.L_STATUS), cacheText: t(r.L_TEXT) || null, done: Number(r.DONE) === 1, docdt: t(r.DOCDT),
+    })),
+    total: Number(rows[0]?.TOTAL) || 0, page, pageSize: AIR_PAGE_SIZE,
+    counts: { all: Number(c0.ALLN) || 0, inTransit: Number(c0.TRN) || 0, delivered: Number(c0.DLN) || 0 },
+    clients,
+  }
+}
+
+const summaryCache = new Map<string, { at: number; v: { inTransit: number } }>()
+/** Cheap count of the client's air MAWBs in transit (for the nav / tab badge). Cached 60 s. */
+export async function airInTransitCount(cmpid: string | number, client?: string | null): Promise<{ inTransit: number }> {
+  const codes = await airScope(cmpid, client)
+  if (codes.length === 0) return { inTransit: 0 }
+  const k = `${cmpid}|${t(client)}`
+  const hit = summaryCache.get(k)
+  if (hit && Date.now() - hit.at < 60_000) return hit.v
+  const rows = await executeQuery(
+    `SELECT N = COUNT(DISTINCT LTRIM(RTRIM(A.MAWBNO))) FROM TBL_CLIENT_KPI_DASHBOARD_PBI A
+      LEFT JOIN dbo.MD_TRACKING_LIVE_CACHE L ON L.NUMBER = 'AWB' + LTRIM(RTRIM(A.MAWBNO))
+     WHERE A.MODE = 'AIR' AND LEN(LTRIM(RTRIM(A.MAWBNO))) = 11 AND ${ACTIVE_SQL}
+       AND ISNULL(A.DELIVERY, '') = '' AND UPPER(LTRIM(RTRIM(A.SHPTSTATUS))) <> 'DELIVERED' AND ISNULL(L.STATUS, '') <> 'DELIVERED'
+       AND A.CONCODE IN (SELECT VALUE FROM DBO.FN_SPLIT(@p0, ',') WHERE VALUE <> '')`,
+    [codes.join(",")]
+  )
+  const v = { inTransit: Number(rows?.[0]?.N) || 0 }
+  summaryCache.set(k, { at: Date.now(), v })
+  return v
 }
 
 /** Airline row by 2-letter IATA carrier code (for callsigns of legs flown by another carrier). */

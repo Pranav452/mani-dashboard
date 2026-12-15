@@ -16,6 +16,23 @@ export interface AirCacheEntry {
 const key = (awb: string) => `AWB${awb}`
 const memory = new Map<string, AirCacheEntry>()
 
+/**
+ * Truck feeder arrivals are usually keyed in at the destination warehouse together with the NFD (arrival
+ * notice), often days after the truck really arrived. So a truck leg's ata that is not backed by an ARR/RCF
+ * clearly before the first NFD/AWD/DLV there (> 30 min earlier) is only an upper bound ("arrived by"):
+ * flag it ataEstimated so no delay is computed from it. Applied on read, so older snapshots are fixed too.
+ */
+export function flagInferredTruckArrivals(track: AirTrack): void {
+  for (const l of track.legs ?? []) {
+    if (l.mode !== "truck" || !l.ata || l.ataEstimated) continue
+    const times = (codes: string[]) => (track.events ?? [])
+      .filter((e) => !e.planned && e.place === l.to && codes.includes(e.code) && e.time).map((e) => Date.parse(e.time as string))
+    const notice = Math.min(...times(["NFD", "AWD", "DLV"]))
+    if (!Number.isFinite(notice)) continue
+    if (!times(["ARR", "RCF"]).some((t) => t < notice - 30 * 60_000)) l.ataEstimated = true
+  }
+}
+
 export async function readAirCache(awbs: string[]): Promise<Map<string, AirCacheEntry>> {
   const out = new Map<string, AirCacheEntry>()
   if (awbs.length === 0) return out
@@ -35,6 +52,7 @@ export async function readAirCache(awbs: string[]): Promise<Map<string, AirCache
     const db = out.get(awb)
     if (m && (!db || db.checkedAt < m.checkedAt)) out.set(awb, { ...m, track: m.track ?? db?.track ?? null })
   }
+  for (const e of out.values()) if (e.track) flagInferredTruckArrivals(e.track)
   return out
 }
 

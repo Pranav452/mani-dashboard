@@ -66,6 +66,12 @@ const DEFS: FlightDef[] = [
   { airline: "TK", awb: "23544692206", legs: [L("LHE", "IST", "TK715"), L("IST", "MXP", "TK6417")], offsetH: 19.4, lateMin: 0, consignee: "Demo Consignee 4", hawbs: ["MPL-240061", "MPL-240062"], pieces: 21, chargeableKg: 2875, grossKg: 2604, cruiseFt: 35000 },
 ]
 
+interface DeliveredDef { airline: string; awb: string; legs: LegDef[]; daysAgo: number; hourUtc: number; consignee: string; hawbs: string[]; pieces: number; chargeableKg: number; grossKg: number }
+const DELIVERED: DeliveredDef[] = [
+  { airline: "TK", awb: "23544471882", legs: [L("BOM", "IST", "TK721"), L("IST", "MXP", "TK6417")], daysAgo: 1, hourUtc: 9.5, consignee: "Demo Consignee 4", hawbs: ["MPB-240874"], pieces: 34, chargeableKg: 4120, grossKg: 3870 },
+  { airline: "EK", awb: "17688123361", legs: [L("DEL", "DXB", "EK511"), L("DXB", "AMS", "EK9381")], daysAgo: 3, hourUtc: 14.2, consignee: "Demo Consignee 2", hawbs: ["MPD-240702", "MPD-240703"], pieces: 52, chargeableKg: 6904, grossKg: 6311 },
+]
+
 // ------------------------------ geo ------------------------------
 const RAD = Math.PI / 180
 const R_KM = 6371
@@ -236,6 +242,60 @@ export function demoLivePayload(now: Date = new Date()): LiveMapPayload {
       lastEvent: events.length ? events[events.length - 1] : null,
       provider: al.provider,
       status,
+      deliveredAt: null,
+    })
+  })
+
+  // --- recently delivered MAWBs (last 14 days): faded markers at the destination ---
+  DELIVERED.forEach((d) => {
+    const al = AL[d.airline]
+    // anchored to whole days so they stay put between polls; delivered 1-3 days ago
+    const dayStart = Math.floor(nowMs / (24 * H)) * 24 * H
+    const dlv = dayStart - d.daysAgo * 24 * H + d.hourUtc * H
+    let t = dlv - 6 * H
+    const legT = [...d.legs].reverse().map((l) => {
+      const km = distKm(AP[l.from], AP[l.to])
+      const dur = l.mode === "truck" ? (km / 65 + 1) * H : (km / 830 + 0.45) * H
+      const ata = t, atd = t - dur
+      t = atd - 3.2 * H
+      return { l, atd, ata, km }
+    }).reverse()
+    const last = legT[legT.length - 1]
+    const events: AirEvent[] = []
+    legT.forEach(({ l, atd, ata }) => {
+      const fl = fmtFlight(l.flight)
+      events.push({ code: "DEP", place: l.from, time: iso(atd), flight: fl, pieces: d.pieces }, { code: "ARR", place: l.to, time: iso(ata), flight: fl, pieces: d.pieces })
+    })
+    events.push({ code: "NFD", place: last.l.to, time: iso(last.ata + 2 * H), flight: null, pieces: d.pieces }, { code: "DLV", place: last.l.to, time: iso(dlv), flight: null, pieces: d.pieces })
+    d.legs.forEach((l) => { used.add(l.from); used.add(l.to) })
+    flights.push({
+      id: `${d.awb}:${d.legs.length - 1}`,
+      awb: d.awb,
+      hawbs: d.hawbs,
+      airline: { iata: al.iata, icao: al.icao, name: al.name },
+      flight: fmtFlight(last.l.flight),
+      callsign: null,
+      from: last.l.from,
+      to: last.l.to,
+      route: [d.legs[0].from, ...d.legs.map((l) => l.to)],
+      legs: d.legs.map((l) => ({ from: l.from, to: l.to, flight: fmtFlight(l.flight), mode: l.mode, state: "done" as const })),
+      legIndex: d.legs.length - 1,
+      phase: "delivered",
+      std: iso(last.atd), atd: iso(last.atd), sta: iso(last.ata), ata: iso(last.ata),
+      position: null,
+      progress: 1,
+      totalKm: Math.round(last.km),
+      remainingKm: null,
+      eta: { airline: iso(last.ata), computed: null, best: iso(last.ata) },
+      finalEta: iso(last.ata),
+      erpEta: iso(last.ata).slice(0, 10),
+      delayed: false,
+      delayMin: 0,
+      cargo: { pieces: d.pieces, chargeableKg: d.chargeableKg, grossKg: d.grossKg, consignee: d.consignee },
+      lastEvent: events[events.length - 1],
+      provider: al.provider,
+      status: "DELIVERED",
+      deliveredAt: iso(dlv),
     })
   })
 
@@ -243,13 +303,15 @@ export function demoLivePayload(now: Date = new Date()): LiveMapPayload {
   const airports: Record<string, Airport> = {}
   used.forEach((k) => { airports[k] = AP[k] })
   const airborne = flights.filter((f) => f.phase === "airborne")
+  const active = flights.filter((f) => f.phase !== "delivered")
   return {
     generatedAt: now.toISOString(),
     stats: {
-      active: flights.length,
+      active: active.length,
       airborne: airborne.length,
       landingSoon: airborne.filter((f) => f.eta.best && Date.parse(f.eta.best) - nowMs < 4 * H).length,
-      delayed: flights.filter((f) => f.delayed).length,
+      delayed: active.filter((f) => f.delayed).length,
+      delivered: flights.length - active.length,
     },
     flights,
     airports,

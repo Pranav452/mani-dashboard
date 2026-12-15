@@ -83,3 +83,27 @@ export const BADGE = {
 /** Cargo-iQ code -> badge tone. */
 export const codeTone = (code: string): keyof typeof BADGE =>
   ["DLV", "RCF", "ARR", "NFD", "AWD"].includes(code) ? "emerald" : code === "DEP" ? "blue" : "slate"
+
+// ------------------------------ filters ------------------------------
+/** One shared filter for the status chips (top bar) and the Active / Last 14 days / All segment on the map. */
+export type LiveFilter = "all" | "active" | "delivered" | "airborne" | "landing" | "delayed"
+
+export const FILTER_LABEL: Record<LiveFilter, string> = {
+  all: "All", active: "Active", delivered: "Delivered · 14 days", airborne: "Airborne", landing: "Landing < 4 h", delayed: "Delayed",
+}
+
+/** `nowMs` should be the payload's generatedAt so filtering stays pure between renders. */
+export function matchFilter(f: LiveFlight, filter: LiveFilter, nowMs: number): boolean {
+  const delivered = f.phase === "delivered"
+  switch (filter) {
+    case "all": return true
+    case "delivered": return delivered
+    case "active": return !delivered
+    case "airborne": return f.phase === "airborne"
+    case "landing": return f.phase === "airborne" && !!f.eta.best && Date.parse(f.eta.best) - nowMs < 4 * 3_600_000
+    case "delayed": return !delivered && f.delayed
+  }
+}
+
+/** The map segment a filter belongs to (sub-filters of active count as "active"). */
+export const segmentOf = (f: LiveFilter): "all" | "active" | "delivered" => (f === "all" || f === "delivered" ? f : "active")

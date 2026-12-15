@@ -4,13 +4,14 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, type FormEvent, type ReactNode } from "react"
 import useSWR from "swr"
-import { AlertCircle, ChevronRight, Radio, Search } from "lucide-react"
+import { AlertCircle, ChevronRight, Search } from "lucide-react"
 import type { AwbFile } from "@/lib/air/types"
 import { fmtAwb } from "@/lib/air/types"
 import { cn } from "@/lib/utils"
 import { AwbFileView } from "@/components/air/AwbFileView"
 import { AirShipmentList, HttpError, jsonFetcher } from "@/components/air/AirShipmentList"
 import { AirPageShell } from "@/components/air/AirPageShell"
+import { TrackingTabs } from "@/components/air/TrackingTabs"
 import { AwbFileSkeleton, CARD, MUTED, awbCheckOk, normalizeAwb } from "@/components/air/awb-shared"
 
 export default function AwbFileClient({ awb: raw }: { awb: string }) {
@@ -39,7 +40,7 @@ export default function AwbFileClient({ awb: raw }: { awb: string }) {
             </p>
           </div>
         </div>
-        <AirShipmentList initialAll />
+        <AirShipmentList syncUrl={false} />
       </>
     )
   } else if (error && !data) {
@@ -65,14 +66,15 @@ export default function AwbFileClient({ awb: raw }: { awb: string }) {
 
   return (
     <AirPageShell>
+      <TrackingTabs />
       <SubHeader awb={awb} />
       {body}
     </AirPageShell>
   )
 }
 
-/** Breadcrumb back to Track & Trace / live map + an "open AWB" box (any format → /tracking/air/<11 digits>). */
-export function SubHeader({ awb, title }: { awb?: string | null; title?: string }) {
+/** Breadcrumb back to Track & Trace / air list + an "open AWB" box (any format → /tracking/air/<11 digits>). */
+export function SubHeader({ awb, title, crumbs = true }: { awb?: string | null; title?: string; crumbs?: boolean }) {
   const router = useRouter()
   const [q, setQ] = useState("")
   const [bad, setBad] = useState(false)
@@ -86,7 +88,7 @@ export function SubHeader({ awb, title }: { awb?: string | null; title?: string 
   }
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <nav aria-label="Breadcrumb" className={cn("flex min-w-0 items-center gap-1.5 text-sm", MUTED)}>
+      {crumbs && <nav aria-label="Breadcrumb" className={cn("flex min-w-0 items-center gap-1.5 text-sm", MUTED)}>
         <Link href="/tracking" className="hover:text-slate-900 dark:hover:text-slate-100">Track &amp; Trace</Link>
         <ChevronRight className="h-3.5 w-3.5 shrink-0" />
         <Link href="/tracking/air/list" className="hover:text-slate-900 dark:hover:text-slate-100">Air shipments</Link>
@@ -96,14 +98,8 @@ export function SubHeader({ awb, title }: { awb?: string | null; title?: string 
             <span className={cn("truncate font-medium text-slate-900 dark:text-slate-100", awb && "font-mono")}>{awb ? fmtAwb(awb) : title}</span>
           </>
         )}
-      </nav>
+      </nav>}
       <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
-        <Link
-          href="/tracking/air"
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-slate-300 dark:hover:bg-zinc-800"
-        >
-          <Radio className="h-4 w-4 text-emerald-500" /> Live map
-        </Link>
         <form onSubmit={submit} className="relative flex min-w-0 flex-1 items-center sm:w-[300px] sm:flex-none" role="search">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
           <input

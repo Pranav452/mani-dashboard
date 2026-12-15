@@ -132,16 +132,20 @@ function parseShipment(s: TkShipment, awb: string, fetchedAt: string): AirTrack 
       mode: isTruckFlight(flight) || (flight != null && truckFlights.has(flight)) ? "truck" : "air",
     })
   }
-  // Truck feeders often report no ARR: infer arrival from the first actual handling event at the leg's
-  // destination that is not tied to another flight (e.g. NFD/DLV at LIL after a CDG->LIL truck).
+  // Truck feeders often report no ARR. A real ARR/RCF at the leg's destination is the arrival; failing that,
+  // NFD/AWD/DLV only prove the truck arrived *by* then, so the time is kept as an upper bound (ataEstimated)
+  // and never used to compute a delay.
   for (const l of legs) {
     if (l.ata || l.mode !== "truck") continue
-    const t = events
-      .filter((e) => e.place === l.to && ["ARR", "RCF", "NFD", "AWD", "DLV"].includes(e.code) && (!e.flight || e.flight === l.flight))
+    const at = (codes: string[]) => events
+      .filter((e) => !e.planned && e.place === l.to && codes.includes(e.code) && (!e.flight || e.flight === l.flight))
       .map((e) => e.time)
       .filter((x): x is string => !!x)
       .sort()[0]
-    if (t) l.ata = t
+    const real = at(["ARR", "RCF"])
+    if (real) { l.ata = real; continue }
+    const bound = at(["NFD", "AWD", "DLV"])
+    if (bound) { l.ata = bound; l.ataEstimated = true }
   }
 
   const destination = normalizeIata(s.destinationCode) ?? (legs.length ? legs[legs.length - 1].to : null)

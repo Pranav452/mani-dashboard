@@ -139,6 +139,10 @@ function parseShipment(s: QrShipment, awb: string): AirTrack | null {
     const to = normalizeIata(f.segmetnOfArrival ?? f.segmentOfArrival)
     if (!from || !to) continue
     const flight = normalizeFlight(f.flightNumber)
+    // Times are station-local wall clock (verified: QR621 LHE 02:50 PKT -> DOH 04:54 AST is the real 4h04 block;
+    // createdDate stamps are Doha time, e.g. RCS 23:30 PKT created 21:30 AST = same instant). DEP is the off-block
+    // time from the FSU, so the ADS-B track appears ~15-30 min later (taxi + climb) - that is not a tz error.
+    // Qatar also echoes the actual departure in std/departedDateTime (no separate schedule), so std == atd.
     const std = wallToUtc(from, f.departedDateTime)
     let sta = wallToUtc(to, f.arrivalDate)
     // The arrival date is sometimes the departure date even for overnight legs: roll it forward.

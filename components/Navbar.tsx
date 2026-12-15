@@ -14,6 +14,9 @@ export function Navbar() {
   const username = session?.user?.email || session?.user?.name || 'User'
 
   const isActive = (path: string) => pathname === path
+  // Track & Trace covers /tracking and its sea sub-pages; everything under /tracking/air* is "Live Air"
+  const isAirActive = pathname === '/tracking/air' || (pathname?.startsWith('/tracking/air/') ?? false)
+  const isTrackingActive = !isAirActive && (pathname === '/tracking' || (pathname?.startsWith('/tracking/') ?? false))
 
   return (
     <header className="bg-white/90 dark:bg-zinc-950/90 backdrop-blur border-b border-slate-200 dark:border-zinc-800 sticky top-0 z-40">
@@ -62,9 +65,23 @@ export function Navbar() {
             variant="ghost" 
             size="sm" 
             asChild 
-            className={`font-medium ${isActive('/tracking') ? 'text-slate-900 bg-slate-100 dark:bg-slate-800 dark:text-slate-100' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}
+            className={`font-medium ${isTrackingActive ? 'text-slate-900 bg-slate-100 dark:bg-slate-800 dark:text-slate-100' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}
           >
             <Link href="/tracking">Track & Trace</Link>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            className={`font-medium ${isAirActive ? 'text-slate-900 bg-slate-100 dark:bg-slate-800 dark:text-slate-100' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}
+          >
+            <Link href="/tracking/air" prefetch aria-current={isAirActive ? 'page' : undefined}>
+              <span className="relative inline-flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              Live Air
+            </Link>
           </Button>
           <div className="ml-2 flex items-center gap-2">
             <ModeToggle />

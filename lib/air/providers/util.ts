@@ -122,7 +122,11 @@ export function firstActual(events: AirEvent[], codes: string[], place: string, 
 export function inferTruckArrivals(legs: AirLeg[], events: AirEvent[]): void {
   for (const l of legs) {
     if (l.ata || l.mode !== "truck") continue
-    l.ata = firstActual(events, ["ARR", "RCF", "NFD", "AWD", "DLV"], l.to, l.flight)
+    const real = firstActual(events, ["ARR", "RCF"], l.to, l.flight)
+    if (real) { l.ata = real; continue }
+    // NFD/AWD/DLV only bound the arrival ("arrived by"): keep it, flagged, never used for delays.
+    l.ata = firstActual(events, ["NFD", "AWD", "DLV"], l.to, l.flight)
+    if (l.ata) l.ataEstimated = true
   }
 }
 

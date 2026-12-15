@@ -135,8 +135,10 @@ const Divider = () => <div className="h-px w-full bg-slate-100 dark:bg-zinc-800"
 function PanelBody({ f, airports, dark, onClose }: { f: LiveFlight; airports: Record<string, Airport>; dark: boolean; onClose: () => void }) {
   const router = useRouter()
   const href = `/tracking/air/${f.awb}`
+  const delivered = f.phase === "delivered"
   const phase: { t: string; tone: keyof typeof BADGE } =
-    f.phase === "airborne" ? { t: "Airborne", tone: "blue" }
+    delivered ? { t: "Delivered", tone: "emerald" }
+    : f.phase === "airborne" ? { t: "Airborne", tone: "blue" }
       : f.phase === "landed" ? { t: "Landed", tone: "emerald" }
         : f.phase === "ground" ? { t: "On ground", tone: "amber" }
           : { t: "Scheduled", tone: "slate" }
@@ -145,8 +147,10 @@ function PanelBody({ f, airports, dark, onClose }: { f: LiveFlight; airports: Re
     : f.delayMin != null && f.delayMin > 5
       ? { t: `Late +${fmtLate(f.delayMin)}`, tone: "amber" }
       : { t: "On time", tone: "emerald" }
-  const accent = f.delayed ? ACCENT.red : dark ? ACCENT.blueDark : ACCENT.blue
-  const q = f.phase === "landed" ? 1 : f.phase === "scheduled" ? 0 : f.progress
+  const accent = delivered ? ACCENT.emerald : f.delayed ? ACCENT.red : dark ? ACCENT.blueDark : ACCENT.blue
+  const q = f.phase === "landed" || delivered ? 1 : f.phase === "scheduled" ? 0 : f.progress
+  const from = delivered ? f.route[0] ?? f.from : f.from
+  const to = delivered ? f.route[f.route.length - 1] ?? f.to : f.to
   const pos = f.position
   const finalAp = airports[f.route[f.route.length - 1]]
   const destCity = finalAp?.city ?? f.route[f.route.length - 1]
@@ -158,7 +162,7 @@ function PanelBody({ f, airports, dark, onClose }: { f: LiveFlight; airports: Re
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           <Badge tone={phase.tone}>{phase.t}</Badge>
-          <Badge tone={timing.tone}>{timing.t}</Badge>
+          {!delivered && <Badge tone={timing.tone}>{timing.t}</Badge>}
           <span className="inline-flex items-center rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-500 dark:border-zinc-700 dark:text-slate-400" title="Tracking data source">
             {f.provider}
           </span>
@@ -183,63 +187,79 @@ function PanelBody({ f, airports, dark, onClose }: { f: LiveFlight; airports: Re
       {/* route + progress */}
       <div>
         <div className="flex items-center gap-3">
-          <div className="text-2xl font-bold text-slate-900 dark:text-slate-50">{f.from}</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-50">{from}</div>
           <div className="relative mx-2 flex-1" aria-hidden>
             <div className="h-1 rounded-full bg-slate-200 dark:bg-zinc-700" />
             <div className="absolute left-0 top-0 h-1 rounded-full" style={{ width: `${q * 100}%`, background: accent }} />
             <div className="absolute top-0.5 -translate-x-1/2 -translate-y-1/2 text-slate-700 dark:text-slate-200" style={{ left: `${q * 100}%` }}><PlaneGlyph size={18} /></div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-slate-50">{f.to}</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-50">{to}</div>
         </div>
-        <div className="mt-1.5 flex items-start justify-between text-xs text-slate-500 tabular-nums dark:text-slate-400">
+        {!delivered && <div className="mt-1.5 flex items-start justify-between text-xs text-slate-500 tabular-nums dark:text-slate-400">
           <span>Dep {hhmm(f.atd ?? f.std)} UTC</span>
           <span className="font-mono">{(q * 100).toFixed(1)}%</span>
           <span>ETA {hhmm(f.ata ?? f.eta.best)} UTC</span>
-        </div>
+        </div>}
         {f.route.length > 2 && (
           <div className="mt-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
-            Routing {f.route.map((r, i) => <span key={i} className={r === f.from || r === f.to ? "font-semibold text-slate-900 dark:text-slate-100" : undefined}>{i ? " → " : ""}{r}</span>)}
+            Routing {f.route.map((r, i) => <span key={i} className={!delivered && (r === f.from || r === f.to) ? "font-semibold text-slate-900 dark:text-slate-100" : undefined}>{i ? " → " : ""}{r}</span>)}
           </div>
         )}
       </div>
 
-      <Divider />
-      <Countdown flight={f} />
-      {showBoth && (
-        <div className="-mt-3 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-          Airline ETA {hhmm(f.eta.airline)} · Live ETA <span className="font-semibold text-slate-900 dark:text-slate-100">{hhmm(f.eta.computed)}</span>
-        </div>
+      {delivered ? (
+        <>
+          <Divider />
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <Label>Delivered</Label>
+              <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-50">{dayTime(f.deliveredAt)}</div>
+            </div>
+            {f.erpEta && <div className="mb-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">ERP ETA {f.erpEta}</div>}
+          </div>
+          <Divider />
+        </>
+      ) : (
+        <>
+          <Divider />
+          <Countdown flight={f} />
+          {showBoth && (
+            <div className="-mt-3 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+              Airline ETA {hhmm(f.eta.airline)} · Live ETA <span className="font-semibold text-slate-900 dark:text-slate-100">{hhmm(f.eta.computed)}</span>
+            </div>
+          )}
+
+          {/* stats */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <Tile k="Altitude" v={pos?.altFt != null ? `${num(pos.altFt)} ft` : "—"} />
+            <Tile k="Ground speed" v={pos?.gsKt != null ? `${num(Math.round(pos.gsKt * 1.852))} km/h` : "—"} />
+            <Tile k="Heading" v={pos?.track != null ? `${Math.round(pos.track)}°` : "—"} />
+            <Tile k="Remaining" v={f.remainingKm != null ? `${num(f.remainingKm, 1)} km` : "—"} />
+          </div>
+          {pos?.source === "estimated" && (
+            <div className="-mt-2 text-xs text-amber-600 dark:text-amber-400">Position estimated from schedule — no live ADS-B fix.</div>
+          )}
+
+          <div>
+            <Label>Altitude profile</Label>
+            <div className="mt-2"><AltitudeProfile q={q} color={accent} /></div>
+          </div>
+
+          <Divider />
+
+          {/* final ETA */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <Label>Final ETA · {f.route[f.route.length - 1]}</Label>
+              <div className="mt-1 font-medium text-slate-900 tabular-nums dark:text-slate-100">{dayTime(f.finalEta)}</div>
+              <div className="mt-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">ERP ETA {f.erpEta ?? "—"}</div>
+            </div>
+            {f.delayed && <Badge tone="red">Delayed</Badge>}
+          </div>
+
+          <Divider />
+        </>
       )}
-
-      {/* stats */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <Tile k="Altitude" v={pos?.altFt != null ? `${num(pos.altFt)} ft` : "—"} />
-        <Tile k="Ground speed" v={pos?.gsKt != null ? `${num(Math.round(pos.gsKt * 1.852))} km/h` : "—"} />
-        <Tile k="Heading" v={pos?.track != null ? `${Math.round(pos.track)}°` : "—"} />
-        <Tile k="Remaining" v={f.remainingKm != null ? `${num(f.remainingKm, 1)} km` : "—"} />
-      </div>
-      {pos?.source === "estimated" && (
-        <div className="-mt-2 text-xs text-amber-600 dark:text-amber-400">Position estimated from schedule — no live ADS-B fix.</div>
-      )}
-
-      <div>
-        <Label>Altitude profile</Label>
-        <div className="mt-2"><AltitudeProfile q={q} color={accent} /></div>
-      </div>
-
-      <Divider />
-
-      {/* final ETA */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <Label>Final ETA · {f.route[f.route.length - 1]}</Label>
-          <div className="mt-1 font-medium text-slate-900 tabular-nums dark:text-slate-100">{dayTime(f.finalEta)}</div>
-          <div className="mt-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">ERP ETA {f.erpEta ?? "—"}</div>
-        </div>
-        {f.delayed && <Badge tone="red">Delayed</Badge>}
-      </div>
-
-      <Divider />
 
       {/* cargo */}
       <div>

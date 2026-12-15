@@ -15,6 +15,7 @@ export interface AirLeg {
   atd: string | null // actual departure
   sta: string | null // scheduled / latest estimated arrival
   ata: string | null // actual arrival
+  ataEstimated?: boolean // ata is only an upper bound (truck leg evidenced by NFD/AWD/DLV, no ARR message)
   pieces: number | null
   kg: number | null
   mode: LegMode
@@ -88,7 +89,8 @@ export interface Position {
   at: string // UTC ISO of the fix
 }
 
-export type FlightPhase = "airborne" | "scheduled" | "landed" | "ground" // ground = at transit hub / on a truck
+// ground = at transit hub / on a truck; delivered = DLV within the last 14 days (faded marker at destination)
+export type FlightPhase = "airborne" | "scheduled" | "landed" | "ground" | "delivered"
 
 export interface LegSummary {
   from: string
@@ -129,6 +131,7 @@ export interface LiveFlight {
   lastEvent: AirEvent | null
   provider: string
   status: AirStatus
+  deliveredAt: string | null // phase "delivered": DLV time (UTC ISO) or ERP delivery date
 }
 
 export interface TickerEvent {
@@ -147,7 +150,7 @@ export interface ProviderHealth {
 
 export interface LiveMapPayload {
   generatedAt: string
-  stats: { active: number; airborne: number; landingSoon: number; delayed: number }
+  stats: { active: number; airborne: number; landingSoon: number; delayed: number; delivered: number } // delivered = last 14 days
   flights: LiveFlight[]
   airports: Record<string, Airport>
   ticker: TickerEvent[] // newest first, max ~24
@@ -200,25 +203,42 @@ export interface AwbFile {
   attribution: string
 }
 
+/** Status shown in the air list, airline-sourced when a snapshot exists (ERP otherwise). */
+export type AirListStatus = "AIRBORNE" | "IN_TRANSIT" | "ARRIVED" | "BOOKED" | "DELIVERED"
+
 export interface AirListRow {
   awb: string
-  hawbs: string[]
+  hawbs: string[] // only the signed-in client's HAWBs
+  consignee: string | null // the client's own consignee name (CONNAME)
   airline: string | null
   origin: string | null
   destination: string | null
-  flight: string | null
+  flight: string | null // current (or last) flight, display form "QR 37"
   etd: string | null // yyyy-mm-dd (ERP)
-  eta: string | null
-  status: AirStatus
+  eta: string | null // ERP ETA yyyy-mm-dd
+  liveEta: string | null // airline final-destination ETA / ATA (UTC ISO), null if no airline data
+  delayMin: number | null // current leg vs schedule (airline data only)
+  delayed: boolean // liveEta later than ERP ETA, or leg > 60 min late
+  listStatus: AirListStatus
+  status: AirStatus // raw snapshot / ERP status
   statusText: string | null
   delivered: boolean
+  deliveredAt: string | null
+  source: string // provider name, or "ERP"
+  checkedAt: string | null // last airline refresh (UTC ISO)
+  refreshing: boolean // stale snapshot being refreshed in the background (poll again shortly)
+  onMap: boolean // shown on the live map (in transit, or delivered within 14 days)
 }
+
+export interface AirClientOption { code: string; name: string }
 
 export interface AirListPayload {
   rows: AirListRow[]
   total: number
   page: number
   pageSize: number
+  counts: { all: number; inTransit: number; delivered: number } // within the current client filter + search
+  clients: AirClientOption[] // consignees in scope (length > 1 → show a client filter; admins see all clients)
 }
 
 export const fmtAwb = (awb: string) =>
