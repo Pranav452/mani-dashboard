@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { PremiumPageShell } from "@/components/PremiumPageShell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loader2, Search, Ship, UploadCloud, Download, Play, ArrowRight, Check, AlertCircle, Radio, Database, RefreshCw, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Loader2, Search, Ship, UploadCloud, Download, Play, ArrowRight, Check, AlertCircle, Radio, Database, RefreshCw, ChevronLeft, ChevronRight, X, Plane } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { parseExcel, normalizeKeys, exportData } from "@/lib/excel-utils";
@@ -524,7 +525,11 @@ export default function TrackTracePage() {
                   className="cursor-pointer hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors">
                   <td className="px-4 py-3">
                     <div className="font-mono font-medium text-slate-900 dark:text-slate-100">{r.number}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{r.mode}{r.mawb && r.mawb !== r.number ? ` · MAWB ${r.mawb}` : ""}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{r.mode}{r.mawb && r.mawb !== r.number ? ` · MAWB ${r.mawb}` : ""}
+                      {r.mode === "AIR" && /^\d{11}$/.test(r.mawb ?? "") && (
+                        <Link href={`/tracking/air/${r.mawb}`} onClick={(e) => e.stopPropagation()} className="ml-1.5 font-medium text-blue-600 dark:text-blue-400 hover:underline">Air file →</Link>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{r.pol || "—"} → {r.pod || "—"}</td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{[r.vessel, r.voyage].filter(Boolean).join(" / ") || "—"}</td>
@@ -657,6 +662,14 @@ export default function TrackTracePage() {
             {l}
           </button>
         ))}
+        <div className="ml-auto flex items-center gap-4 pb-3 text-sm font-medium">
+          <Link href="/tracking/air" prefetch className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400">
+            <Plane className="w-4 h-4" />Live air map
+          </Link>
+          <Link href="/tracking/air/list" prefetch className="hidden sm:inline text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400">
+            Air shipments
+          </Link>
+        </div>
       </div>
 
       {tab === "list" ? listView : bulkView}

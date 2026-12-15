@@ -76,7 +76,7 @@ async function resolveScope(cmpid: string | number): Promise<string[]> {
 }
 
 const scopeCache = new Map<string, { codes: string[]; at: number }>()
-async function getScope(cmpid: string | number) {
+export async function getScope(cmpid: string | number) {
   const key = String(cmpid)
   const hit = scopeCache.get(key)
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.codes
