@@ -1,5 +1,6 @@
 'use client'
 
+import { airlineFromRow } from "@/lib/airlines"
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
@@ -44,10 +45,11 @@ import { Footer } from "@/components/footer"
 
 
 // --- HELPER: Smart Carrier Logic (The Fix) ---
+// Carrier = liner (sea) or airline (air: AIRLINENAME / AIRLINECD / MAWB prefix). Never the client name.
 const getCarrier = (row: any) => {
-  if (row.LINER_NAME && row.LINER_NAME !== "0") return row.LINER_NAME;
-  if (row.CONNAME && row.CONNAME !== "0") return row.CONNAME;
-  return "Unknown";
+  const liner = String(row.LINER_NAME ?? "").trim()
+  if (liner && liner !== "0") return liner;
+  return airlineFromRow(row) ?? "Unknown";
 }
 
 type LegKey = 'pickupToArrival' | 'pickupToDelivery' | 'depToArrival' | 'depToDelivery'
@@ -824,6 +826,7 @@ export default function Dashboard({ data }: DashboardProps) {
       stats[c] = (stats[c] || 0) + 1
     })
     return Object.entries(stats)
+      .filter(([name]) => name !== "Unknown")
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 7)
@@ -1355,7 +1358,7 @@ export default function Dashboard({ data }: DashboardProps) {
     // Airline performance (similar to liner performance)
     const airlineMap = new globalThis.Map<string, { total: number; count: number; shipments: number }>()
     uniqueRows.forEach((row) => {
-      const airline = row.LINER_NAME || row.LINER_CODE || 'Unknown'
+      const airline = getCarrier(row)
       const atd = getValidDate(row.ATD)
       const ata = getValidDate(row.ATA)
 
@@ -3791,7 +3794,7 @@ export default function Dashboard({ data }: DashboardProps) {
                           <Info className="w-4 h-4 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 cursor-help" />
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs text-[10px] leading-tight p-2">
-                          <p className="text-[10px]">Top carriers/liners by shipment count. Shows which carriers handle the most volume. Derived from LINER_NAME or CONNAME fields.</p>
+                          <p className="text-[10px]">Top carriers/liners by shipment count. Shows which carriers handle the most volume. Sea: shipping line. Air: airline, from the MAWB prefix.</p>
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
