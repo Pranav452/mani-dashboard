@@ -27,6 +27,7 @@ export default function LoginPage() {
                         </Link>
                         <h1 className="mb-1 mt-4 text-xl font-semibold text-foreground">Sign In to Logistics Dashboard</h1>
                         <p className="text-sm text-muted-foreground">Welcome back! Sign in to access your dashboard</p>
+                        <p className="mt-3 text-xs text-muted-foreground">Powered by <span className="font-semibold text-foreground">Neev</span></p>
                     </div>
 
                     <div className="mt-6 space-y-6">

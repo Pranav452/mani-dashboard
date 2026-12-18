@@ -59,7 +59,7 @@ export default function HeroSection() {
                             <div className="text-center sm:mx-auto lg:mr-auto lg:mt-0">
                                 <AnimatedGroup variants={transitionVariants}>
                                     <div className="hover:bg-background dark:hover:border-t-border bg-muted group mx-auto flex w-fit items-center gap-4 rounded-full border border-border p-1 pl-4 shadow-md shadow-zinc-950/5 transition-colors duration-300 dark:border-t-white/5 dark:shadow-zinc-950">
-                                        <span className="text-foreground text-sm">Real-Time Logistics Intelligence Platform</span>
+                                        <span className="text-foreground text-sm">Real-Time Logistics Intelligence Platform <span className="text-muted-foreground">· Powered by</span> <span className="font-semibold">Neev</span></span>
                                         <span className="block h-4 w-0.5 border-l border-border bg-border dark:bg-zinc-700"></span>
 
                                         <div className="bg-background group-hover:bg-muted size-6 overflow-hidden rounded-full duration-500">

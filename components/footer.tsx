@@ -9,7 +9,7 @@ export function Footer() {
         <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <span>Powered by</span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">Manilal Patel</span>
+            <span className="font-semibold text-slate-900 dark:text-slate-100">Neev</span>
           </div>
           <div className="text-center">
             © {currentYear} Management Dashboard. All rights reserved.

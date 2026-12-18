@@ -28,7 +28,10 @@ export default function LinksFilmPage() {
       <div className="mx-auto max-w-5xl px-4 py-10 md:py-16">
         <div className="flex items-center justify-between border-b border-[#E3E7F1] pb-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/linkslogo.png" alt="Links" className="h-8 w-auto" />
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="Manilal Patel" className="h-10 w-10 object-contain" />
+            <span className="font-serif text-xl font-bold text-[#2D3688]">Links</span>
+          </div>
           <span className="text-xs uppercase tracking-[0.2em] text-[#7A84A8]">Product film</span>
         </div>
         <h1 className="mt-10 font-serif text-4xl md:text-6xl font-bold leading-[1.05] text-[#2D3688]">
@@ -47,6 +50,7 @@ export default function LinksFilmPage() {
           </a>
         </div>
         <p className="mt-12 text-xs text-[#7A84A8]">Figures shown in the film are illustrative.</p>
+        <p className="mt-2 text-xs text-[#7A84A8]">Powered by <span className="font-semibold text-[#2D3688]">Neev</span></p>
       </div>
     </main>
   )

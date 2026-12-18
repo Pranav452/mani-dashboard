@@ -32,7 +32,7 @@ export function Navbar() {
                 For {username.toUpperCase()}
               </span>
             </h1>
-            <span className="text-[13px] text-blue-500 dark:text-blue-400 font-normal">by Manilal Patel</span>
+            <span className="text-[13px] text-blue-500 dark:text-blue-400 font-normal">by Manilal Patel · Powered by Neev</span>
           </div>
         </div>
         

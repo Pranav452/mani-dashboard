@@ -26,7 +26,11 @@ export default function FilmPage() {
     <main className="min-h-screen bg-[#F4F4F2] text-[#0B0B0C]">
       <div className="mx-auto max-w-5xl px-4 py-10 md:py-16">
         <div className="flex items-center justify-between border-b border-[#0B0B0C] pb-3 text-sm">
-          <span className="font-semibold">MP Cargo</span>
+          <span className="flex items-center gap-2 font-semibold">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="Manilal Patel" className="h-8 w-8 object-contain" />
+            MP Cargo
+          </span>
           <span className="text-[#9A9A96]">Dashboard 2.0</span>
         </div>
         <h1 className="mt-10 text-4xl md:text-6xl font-bold tracking-tight leading-[1.02]">
@@ -48,6 +52,7 @@ export default function FilmPage() {
           </a>
         </div>
         <p className="mt-12 text-xs text-[#9A9A96]">Figures shown in the film are illustrative.</p>
+        <p className="mt-2 text-xs text-[#9A9A96]">Powered by <span className="font-semibold text-[#0B0B0C]">Neev</span></p>
       </div>
     </main>
   )
