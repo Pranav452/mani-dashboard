@@ -137,14 +137,14 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
   const getStatusBadgeClass = (status: ShipmentStatus) => {
     switch (status) {
       case 'late':
-        return 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
+        return 'bg-d-rbg text-d-rt'
       case 'ontime':
-        return 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
+        return 'bg-d-soft text-d-mu'
       case 'early':
-        return 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
+        return 'bg-d-gbg text-d-gt'
       case 'in-progress':
       default:
-        return 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
+        return 'bg-d-soft text-d-tx'
     }
   }
 
@@ -152,17 +152,17 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <Package className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-sm text-slate-500 dark:text-slate-400">No container status data available.</p>
+          <Package className="w-10 h-10 text-d-mu mx-auto mb-3" />
+          <p className="text-sm text-d-mu">No container status data available.</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
       {/* Status filters */}
-      <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200 dark:border-zinc-800">
+      <div className="flex items-center justify-between mb-4 pb-3 border-b border-d-line">
         <div className="flex flex-wrap gap-2">
           {(['late', 'ontime', 'early', 'in-progress'] as ShipmentStatus[]).map(status => (
             <Button
@@ -171,7 +171,7 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
               size="sm"
               className={cn(
                 'text-xs',
-                selectedStatus === status ? 'bg-slate-900 dark:bg-slate-50 text-slate-50 dark:text-slate-900' : ''
+                selectedStatus === status ? 'bg-d-ink text-d-mu' : ''
               )}
               onClick={() => handleStatusChange(status)}
             >
@@ -195,37 +195,37 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
             All
           </Button>
         </div>
-        <div className="text-xs text-slate-600 dark:text-slate-400">
+        <div className="text-xs text-d-tx">
           Showing {totalContainers} containers
         </div>
       </div>
 
       {/* Container list */}
-      <div className="flex-1 overflow-auto space-y-4">
+      <div className="min-h-0 flex-1 overflow-auto space-y-4">
         {filteredContainers.map(container => {
           const isExpanded = expandedContainer === container.containerNo
 
           return (
             <Card
               key={container.containerNo}
-              className="border border-slate-200 dark:border-zinc-800 overflow-hidden"
+              className="border border-d-line overflow-hidden"
             >
               <CardHeader
-                className="cursor-pointer hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors p-4"
+                className="cursor-pointer hover:bg-d-soft transition-colors p-4"
                 onClick={() =>
                   setExpandedContainer(prev => (prev === container.containerNo ? null : container.containerNo))
                 }
               >
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-zinc-900 flex items-center justify-center">
-                      <Package className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                    <div className="w-10 h-10 rounded-lg bg-d-soft flex items-center justify-center">
+                      <Package className="w-5 h-5 text-d-tx" />
                     </div>
                     <div>
-                      <CardTitle className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                      <CardTitle className="text-base font-semibold text-d-tx">
                         {container.containerNo}
                       </CardTitle>
-                      <div className="flex items-center gap-4 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center gap-4 mt-1 text-xs text-d-mu">
                         <span>Size: {container.containerSize}</span>
                         <span>
                           {container.orderCount} {container.orderCount === 1 ? 'order' : 'orders'}
@@ -254,25 +254,25 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
               </CardHeader>
 
               {isExpanded && (
-                <CardContent className="p-0 border-t border-slate-200 dark:border-zinc-800">
+                <CardContent className="p-0 border-t border-d-line">
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                      <thead className="bg-slate-50 dark:bg-zinc-900">
+                      <thead className="bg-d-soft">
                         <tr>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Order No</th>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Consignee</th>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Mode</th>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Origin</th>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Destination</th>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Liner</th>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Container Size</th>
-                          <th className="text-right p-3 font-medium text-slate-700 dark:text-slate-300">
+                          <th className="text-left p-3 font-medium text-d-tx">Order No</th>
+                          <th className="text-left p-3 font-medium text-d-tx">Consignee</th>
+                          <th className="text-left p-3 font-medium text-d-tx">Mode</th>
+                          <th className="text-left p-3 font-medium text-d-tx">Origin</th>
+                          <th className="text-left p-3 font-medium text-d-tx">Destination</th>
+                          <th className="text-left p-3 font-medium text-d-tx">Liner</th>
+                          <th className="text-left p-3 font-medium text-d-tx">Container Size</th>
+                          <th className="text-right p-3 font-medium text-d-tx">
                             Transit (Planned)
                           </th>
-                          <th className="text-right p-3 font-medium text-slate-700 dark:text-slate-300">
+                          <th className="text-right p-3 font-medium text-d-tx">
                             Transit (Actual)
                           </th>
-                          <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">Status</th>
+                          <th className="text-left p-3 font-medium text-d-tx">Status</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -296,14 +296,14 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
                             <tr
                               key={idx}
                               className={cn(
-                                'border-t border-slate-100 dark:border-zinc-800',
-                                'hover:bg-slate-50 dark:hover:bg-zinc-900/50 transition-colors'
+                                'border-t border-d-line',
+                                'hover:bg-d-soft transition-colors'
                               )}
                             >
-                              <td className="p-3 text-slate-900 dark:text-slate-50 font-medium">
+                              <td className="p-3 text-d-tx font-medium">
                                 {order.ORDERNO || 'N/A'}
                               </td>
-                              <td className="p-3 text-slate-700 dark:text-slate-300">
+                              <td className="p-3 text-d-tx">
                                 {order.CONNAME || 'N/A'}
                               </td>
                               <td className="p-3">
@@ -311,19 +311,19 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
                                   className={cn(
                                     'px-2 py-1 rounded text-xs font-medium',
                                     order.MODE === 'SEA'
-                                      ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
-                                      : 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400'
+                                      ? 'bg-d-soft text-d-tx'
+                                      : 'bg-d-soft text-d-tx'
                                   )}
                                 >
                                   {order.MODE || 'N/A'}
                                 </span>
                               </td>
-                              <td className="p-3 text-slate-700 dark:text-slate-300">{order.POL || 'N/A'}</td>
-                              <td className="p-3 text-slate-700 dark:text-slate-300">{order.POD || 'N/A'}</td>
-                              <td className="p-3 text-slate-700 dark:text-slate-300">
+                              <td className="p-3 text-d-tx">{order.POL || 'N/A'}</td>
+                              <td className="p-3 text-d-tx">{order.POD || 'N/A'}</td>
+                              <td className="p-3 text-d-tx">
                                 {order.LINER_NAME || 'N/A'}
                               </td>
-                              <td className="p-3 text-slate-700 dark:text-slate-300">
+                              <td className="p-3 text-d-tx">
                                 {order.CONT_CONTSIZE || 'N/A'}
                               </td>
                               <td className="p-3 text-right tabular-nums">
@@ -356,7 +356,7 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-center gap-2 mt-4 pt-4 border-t border-slate-200 dark:border-zinc-800">
+      <div className="flex items-center justify-center gap-2 mt-4 pt-4 border-t border-d-line">
         <Button
           variant="outline"
           size="sm"
@@ -365,7 +365,7 @@ export function ContainerStatusView({ data }: ContainerStatusViewProps) {
         >
           Previous
         </Button>
-        <div className="text-xs text-slate-600 dark:text-slate-400">
+        <div className="text-xs text-d-tx">
           Page {currentPage} of {totalPages}
         </div>
         <Button

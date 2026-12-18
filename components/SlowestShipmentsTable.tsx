@@ -74,12 +74,12 @@ export function SlowestShipmentsTable({ data }: SlowestShipmentsTableProps) {
   const SortButton = ({ field, label }: { field: SortField; label: string }) => (
     <button
       onClick={() => handleSort(field)}
-      className="flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-50 transition-colors"
+      className="flex items-center gap-1 hover:text-d-tx transition-colors"
     >
       {label}
       <ArrowUpDown className={cn(
         "h-3 w-3",
-        sortField === field ? "text-slate-900 dark:text-slate-50" : "text-slate-400 dark:text-slate-500"
+        sortField === field ? "text-d-tx" : "text-d-mu"
       )} />
     </button>
   )
@@ -88,19 +88,19 @@ export function SlowestShipmentsTable({ data }: SlowestShipmentsTableProps) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <Package className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-slate-500 dark:text-slate-400">No slowest shipment data available</p>
+          <Package className="w-12 h-12 text-d-mu mx-auto mb-3" />
+          <p className="text-d-mu">No slowest shipment data available</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
       {/* Search Bar */}
       <div className="mb-4 flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-d-mu" />
           <Input
             placeholder="Search by order, consignee, mode, origin, destination, liner, container..."
             value={searchQuery}
@@ -120,44 +120,44 @@ export function SlowestShipmentsTable({ data }: SlowestShipmentsTableProps) {
       </div>
 
       {/* Results Count */}
-      <div className="mb-2 text-sm text-slate-600 dark:text-slate-400">
+      <div className="mb-2 text-sm text-d-tx">
         Showing {processedData.length} {processedData.length === 1 ? 'result' : 'results'}
         {searchQuery && ` for "${searchQuery}"`}
       </div>
 
       {/* Table */}
-      <div className="flex-1 overflow-auto border border-slate-200 dark:border-zinc-800 rounded-lg">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto border border-d-line rounded-lg">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 dark:bg-zinc-900 sticky top-0 z-10">
+          <thead className="bg-d-soft sticky top-0 z-10">
             <tr>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="ORDERNO" label="Order No" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="CONNAME" label="Consignee" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="MODE" label="Mode" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="POL" label="Origin" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="POD" label="Destination" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="LINER_NAME" label="Liner" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 Container
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 Size
               </th>
-              <th className="text-right p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-right p-3 font-medium text-d-tx">
                 <SortButton field="Transit_Days_Planed" label="Transit (Planned)" />
               </th>
-              <th className="text-right p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-right p-3 font-medium text-d-tx">
                 <SortButton field="Transit_Days_Actual" label="Transit (Actual)" />
               </th>
             </tr>
@@ -165,7 +165,7 @@ export function SlowestShipmentsTable({ data }: SlowestShipmentsTableProps) {
           <tbody>
             {processedData.length === 0 ? (
               <tr>
-                <td colSpan={10} className="p-8 text-center text-slate-500 dark:text-slate-400">
+                <td colSpan={10} className="p-8 text-center text-d-mu">
                   No results found for "{searchQuery}"
                 </td>
               </tr>
@@ -174,49 +174,49 @@ export function SlowestShipmentsTable({ data }: SlowestShipmentsTableProps) {
                 <tr 
                   key={idx}
                   className={cn(
-                    "border-t border-slate-100 dark:border-zinc-800",
-                    "hover:bg-slate-50 dark:hover:bg-zinc-900/50 transition-colors"
+                    "border-t border-d-line",
+                    "hover:bg-d-soft transition-colors"
                   )}
                 >
-                  <td className="p-3 text-slate-900 dark:text-slate-50 font-medium">
+                  <td className="p-3 text-d-tx font-medium">
                     {row.ORDERNO || 'N/A'}
                   </td>
-                  <td className="p-3 text-slate-700 dark:text-slate-300">
+                  <td className="p-3 text-d-tx">
                     {row.CONNAME || 'N/A'}
                   </td>
                   <td className="p-3">
                     <span className={cn(
                       "px-2 py-1 rounded text-xs font-medium",
                       row.MODE === 'SEA' 
-                        ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400"
-                        : "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400"
+                        ? "bg-d-soft text-d-tx"
+                        : "bg-d-soft text-d-tx"
                     )}>
                       {row.MODE || 'N/A'}
                     </span>
                   </td>
-                  <td className="p-3 text-slate-700 dark:text-slate-300">
+                  <td className="p-3 text-d-tx">
                     {row.POL || 'N/A'}
                   </td>
-                  <td className="p-3 text-slate-700 dark:text-slate-300">
+                  <td className="p-3 text-d-tx">
                     {row.POD || 'N/A'}
                   </td>
-                  <td className="p-3 text-slate-700 dark:text-slate-300">
+                  <td className="p-3 text-d-tx">
                     {row.LINER_NAME || 'N/A'}
                   </td>
-                  <td className="p-3 text-slate-700 dark:text-slate-300 font-mono text-xs">
+                  <td className="p-3 text-d-tx font-mono text-xs">
                     {row.CONTMAWB || 'N/A'}
                   </td>
-                  <td className="p-3 text-slate-700 dark:text-slate-300">
+                  <td className="p-3 text-d-tx">
                     {row.CONT_CONTSIZE || 'N/A'}
                   </td>
                   <td className="p-3 text-right tabular-nums">
                     <span className={cn(
                       "font-semibold",
                       row.Transit_Days_Planed > 60 
-                        ? "text-red-700 dark:text-red-400"
+                        ? "text-d-rt"
                         : row.Transit_Days_Planed > 40
-                          ? "text-orange-700 dark:text-orange-400"
-                          : "text-slate-700 dark:text-slate-300"
+                          ? "text-d-rt"
+                          : "text-d-tx"
                     )}>
                       {row.Transit_Days_Planed != null ? `${row.Transit_Days_Planed} days` : 'N/A'}
                     </span>
@@ -225,10 +225,10 @@ export function SlowestShipmentsTable({ data }: SlowestShipmentsTableProps) {
                     <span className={cn(
                       "font-semibold",
                       row.Transit_Days_Actual > 60 
-                        ? "text-red-700 dark:text-red-400"
+                        ? "text-d-rt"
                         : row.Transit_Days_Actual > 40
-                          ? "text-orange-700 dark:text-orange-400"
-                          : "text-slate-700 dark:text-slate-300"
+                          ? "text-d-rt"
+                          : "text-d-tx"
                     )}>
                       {row.Transit_Days_Actual != null ? `${row.Transit_Days_Actual} days` : 'N/A'}
                     </span>

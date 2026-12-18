@@ -43,14 +43,14 @@ function getStatus(planned: number, actual: number | null | undefined): Shipment
 function getStatusBadgeClass(status: ShipmentStatus) {
   switch (status) {
     case 'late':
-      return 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
+      return 'bg-d-rbg text-d-rt'
     case 'ontime':
-      return 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
+      return 'bg-d-soft text-d-mu'
     case 'early':
-      return 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
+      return 'bg-d-gbg text-d-gt'
     case 'in-progress':
     default:
-      return 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
+      return 'bg-d-soft text-d-tx'
   }
 }
 
@@ -149,13 +149,13 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
     <button
       type="button"
       onClick={() => handleSort(field)}
-      className="flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-50 transition-colors text-xs"
+      className="flex items-center gap-1 hover:text-d-tx transition-colors text-xs"
     >
       <span>{label}</span>
       <ArrowUpDown
         className={cn(
           'h-3 w-3',
-          sortField === field ? 'text-slate-900 dark:text-slate-50' : 'text-slate-400 dark:text-slate-500'
+          sortField === field ? 'text-d-tx' : 'text-d-mu'
         )}
       />
     </button>
@@ -165,19 +165,19 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <Package className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-sm text-slate-500 dark:text-slate-400">No container status data available.</p>
+          <Package className="w-10 h-10 text-d-mu mx-auto mb-3" />
+          <p className="text-sm text-d-mu">No container status data available.</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-d-mu" />
           <Input
             className="pl-9"
             placeholder="Search by container, order, consignee, mode, origin, destination, liner..."
@@ -186,7 +186,7 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
           />
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-600 dark:text-slate-400">Status:</span>
+          <span className="text-xs text-d-tx">Status:</span>
           {(['all', 'late', 'ontime', 'early', 'in-progress'] as const).map(status => (
             <Button
               key={status}
@@ -203,50 +203,50 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
         </div>
       </div>
 
-      <div className="mb-2 text-xs text-slate-600 dark:text-slate-400">
+      <div className="mb-2 text-xs text-d-tx">
         Showing {processedData.length.toLocaleString()}{' '}
         {processedData.length === 1 ? 'shipment' : 'shipments'}
       </div>
 
       {/* Table */}
-      <div className="flex-1 overflow-auto border border-slate-200 dark:border-zinc-800 rounded-lg">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto border border-d-line rounded-lg">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 dark:bg-zinc-900 sticky top-0 z-10">
+          <thead className="bg-d-soft sticky top-0 z-10">
             <tr>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="CONTAINER" label="Container" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="ORDERNO" label="Order No" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="CONNAME" label="Consignee" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="MODE" label="Mode" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="POL" label="Origin" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="POD" label="Destination" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="LINER_NAME" label="Liner" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="CONT_CONTSIZE" label="Size" />
               </th>
-              <th className="text-right p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-right p-3 font-medium text-d-tx">
                 <SortButton field="Transit_Days_Planed" label="Transit (Planned)" />
               </th>
-              <th className="text-right p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-right p-3 font-medium text-d-tx">
                 <SortButton field="Transit_Days_Actual" label="Transit (Actual)" />
               </th>
-              <th className="text-left p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-left p-3 font-medium text-d-tx">
                 <SortButton field="status" label="Status" />
               </th>
-              <th className="text-right p-3 font-medium text-slate-700 dark:text-slate-300">
+              <th className="text-right p-3 font-medium text-d-tx">
                 <SortButton field="variance" label="Days Variance" />
               </th>
             </tr>
@@ -256,7 +256,7 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
               <tr>
                 <td
                   colSpan={12}
-                  className="p-8 text-center text-slate-500 dark:text-slate-400"
+                  className="p-8 text-center text-d-mu"
                 >
                   No results found.
                 </td>
@@ -272,17 +272,17 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
                   <tr
                     key={idx}
                     className={cn(
-                      'border-t border-slate-100 dark:border-zinc-800',
-                      'hover:bg-slate-50 dark:hover:bg-zinc-900/50 transition-colors'
+                      'border-t border-d-line',
+                      'hover:bg-d-soft transition-colors'
                     )}
                   >
-                    <td className="p-3 text-slate-900 dark:text-slate-50 font-medium">
+                    <td className="p-3 text-d-tx font-medium">
                       {row.CONTAINER}
                     </td>
-                    <td className="p-3 text-slate-900 dark:text-slate-50 font-medium">
+                    <td className="p-3 text-d-tx font-medium">
                       {row.ORDERNO ?? 'N/A'}
                     </td>
-                    <td className="p-3 text-slate-700 dark:text-slate-300">
+                    <td className="p-3 text-d-tx">
                       {row.CONNAME ?? 'N/A'}
                     </td>
                     <td className="p-3">
@@ -290,23 +290,23 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
                         className={cn(
                           'px-2 py-1 rounded text-xs font-medium',
                           row.MODE === 'SEA'
-                            ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
-                            : 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400'
+                            ? 'bg-d-soft text-d-tx'
+                            : 'bg-d-soft text-d-tx'
                         )}
                       >
                         {row.MODE ?? 'N/A'}
                       </span>
                     </td>
-                    <td className="p-3 text-slate-700 dark:text-slate-300">
+                    <td className="p-3 text-d-tx">
                       {row.POL ?? 'N/A'}
                     </td>
-                    <td className="p-3 text-slate-700 dark:text-slate-300">
+                    <td className="p-3 text-d-tx">
                       {row.POD ?? 'N/A'}
                     </td>
-                    <td className="p-3 text-slate-700 dark:text-slate-300">
+                    <td className="p-3 text-d-tx">
                       {row.LINER_NAME ?? 'N/A'}
                     </td>
-                    <td className="p-3 text-slate-700 dark:text-slate-300">
+                    <td className="p-3 text-d-tx">
                       {row.CONT_CONTSIZE ?? 'N/A'}
                     </td>
                     <td className="p-3 text-right tabular-nums">
@@ -333,10 +333,10 @@ export function ContainerStatusTable({ data }: ContainerStatusTableProps) {
                           className={cn(
                             'font-semibold',
                             variance > 0
-                              ? 'text-red-700 dark:text-red-400'
+                              ? 'text-d-rt'
                               : variance < 0
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-slate-700 dark:text-slate-300'
+                                ? 'text-d-gt'
+                                : 'text-d-tx'
                           )}
                         >
                           {variance > 0 ? '+' : ''}

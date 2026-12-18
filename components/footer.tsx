@@ -4,16 +4,18 @@ export function Footer() {
   const currentYear = new Date().getFullYear()
 
   return (
-    <footer className="bg-white dark:bg-zinc-950 border-t border-slate-200 dark:border-zinc-800 mt-12">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 py-6">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-600 dark:text-slate-400">
-          <div className="flex items-center gap-2">
-            <span>Powered by</span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">Neev</span>
-          </div>
-          <div className="text-center">
-            © {currentYear} Management Dashboard. All rights reserved.
-          </div>
+    <footer className="bg-d-card border-t border-d-line mt-12">
+      <div className="max-w-[1400px] mx-auto px-4 md:px-6 py-10 flex flex-col items-center gap-5 text-center">
+        <div className="flex flex-col items-center gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-[0.35em] text-d-mu">Powered by</span>
+          <span className="flex items-center gap-3">
+            <span className="h-px w-10 bg-d-line" />
+            <span className="text-4xl md:text-5xl font-black tracking-[0.3em] text-d-tx pl-[0.3em]">NEEV</span>
+            <span className="h-px w-10 bg-d-line" />
+          </span>
+        </div>
+        <div className="text-xs text-d-mu">
+          © {currentYear} Management Dashboard · by Manilal Patel. All rights reserved.
         </div>
       </div>
     </footer>
@@ -21,3 +23,5 @@ export function Footer() {
 }
 
 export default Footer
+
+// Neev brand footer

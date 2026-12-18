@@ -32,7 +32,12 @@ export function Navbar() {
                 For {username.toUpperCase()}
               </span>
             </h1>
-            <span className="text-[13px] text-blue-500 dark:text-blue-400 font-normal">by Manilal Patel · Powered by Neev</span>
+            <span className="flex items-center gap-2 text-[12px] text-zinc-500 dark:text-zinc-400 font-normal">
+              by Manilal Patel
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 dark:bg-zinc-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white dark:text-zinc-900">
+                Powered by <span className="font-black tracking-[0.25em]">NEEV</span>
+              </span>
+            </span>
           </div>
         </div>
         
@@ -77,8 +82,8 @@ export function Navbar() {
           >
             <Link href="/tracking/air" prefetch aria-current={isAirActive ? 'page' : undefined}>
               <span className="relative inline-flex h-2 w-2" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-75 motion-reduce:hidden" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-green-600 dark:bg-green-500" />
               </span>
               Live Air
             </Link>

@@ -5,6 +5,23 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-d-bg: var(--d-bg);
+  --color-d-card: var(--d-card);
+  --color-d-line: var(--d-line);
+  --color-d-tx: var(--d-tx);
+  --color-d-mu: var(--d-mu);
+  --color-d-soft: var(--d-soft);
+  --color-d-ink: var(--d-ink);
+  --color-d-inkt: var(--d-inkt);
+  --color-d-g: var(--d-g);
+  --color-d-gt: var(--d-gt);
+  --color-d-gbg: var(--d-gbg);
+  --color-d-r: var(--d-r);
+  --color-d-rt: var(--d-rt);
+  --color-d-rbg: var(--d-rbg);
+  --color-d-g1: var(--d-g1);
+  --color-d-g2: var(--d-g2);
+  --color-d-g3: var(--d-g3);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -111,6 +128,17 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+:root, .dash {
+  --d-bg:#f4f4f5; --d-card:#ffffff; --d-line:#e4e4e7; --d-tx:#0a0a0a; --d-mu:#71717a; --d-soft:#f4f4f5;
+  --d-ink:#0a0a0a; --d-inkt:#ffffff; --d-g:#16a34a; --d-gt:#15803d; --d-gbg:#dcfce7;
+  --d-r:#dc2626; --d-rt:#b91c1c; --d-rbg:#fee2e2; --d-g1:#d4d4d8; --d-g2:#a1a1aa; --d-g3:#71717a;
+}
+.dark, .dark .dash {
+  --d-bg:#000000; --d-card:#0f0f10; --d-line:#27272a; --d-tx:#fafafa; --d-mu:#a1a1aa; --d-soft:#1c1c1f;
+  --d-ink:#fafafa; --d-inkt:#0a0a0a; --d-g:#22c55e; --d-gt:#4ade80; --d-gbg:#14532d66;
+  --d-r:#ef4444; --d-rt:#f87171; --d-rbg:#7f1d1d66; --d-g1:#3f3f46; --d-g2:#52525b; --d-g3:#71717a;
 }
 
 @layer base {
